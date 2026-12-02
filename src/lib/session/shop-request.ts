@@ -5,6 +5,7 @@ import { BackendIdentityError, verifyBackendIdentity } from "../config/backend-i
 import { staffApiUrl } from "../config/server-env";
 import type { ShopEndpoint } from "../api/shop.endpoints";
 import { backendCookieHeader, sessionChangeFrom } from "./backend-cookies";
+import { withoutCarrierUrls } from "./carrier-url";
 import { clearCartToken, clearSession, readSessionCookies, writeCartToken, writeSession } from "./cookies";
 
 /*
@@ -146,10 +147,10 @@ export async function shopRequest<T = unknown>(request: Request, endpoint: ShopE
   return { status: response.status, data: data as T };
 }
 
-/** The BFF's response: the backend's status and (already canonical) body, unchanged. */
+/** The BFF's response: the backend's status and (already canonical) body, minus any carrier tracking URL (see carrier-url.ts). */
 export function toResponse(result: ShopResult): NextResponse {
   if (result.status === 204 || result.data === undefined) return new NextResponse(null, { status: result.status === 200 ? 204 : result.status });
-  return NextResponse.json(result.data, { status: result.status, headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json(withoutCarrierUrls(result.data), { status: result.status, headers: { "Cache-Control": "no-store" } });
 }
 
 /** After a merge or a sign-out the guest cart token has served its purpose. */

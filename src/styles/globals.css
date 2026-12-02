@@ -442,28 +442,405 @@
   }
 }
 
-/* ---------------------------------------------------------------- order: shipment tracking timeline */
+/* ---------------------------------------------------------------- order: shipment tracking card */
 @layer components {
   /*
-   * Completed connectors grow downward once, on mount; the current dot carries a gentle pulsing ring. Durations and the
-   * curve are tokens; the stagger is derived from one (`--i` is the event's index). The lines are vertical, so RTL
-   * changes nothing but which side of the text the rail sits on (logical insets in the component).
+   * The carrier card (components/order/shipment-tracking.tsx). Everything is a token; geometry is logical, so Arabic
+   * flows right to left with no second set of rules. The card is a size container: the journey goes horizontal when the
+   * CARD has room for its steps (not the viewport — the card sits in a column that is narrower than the screen).
    */
-  .sf-track-fill {
-    transform-origin: top;
-    animation: sf-track-grow var(--sf-duration-slow) var(--sf-ease-standard) both;
-    animation-delay: calc(var(--i, 0) * var(--sf-duration-fast) / 3);
+  .sf-track {
+    container: sf-trk / inline-size;
+    overflow: hidden;
+    border-radius: var(--sf-radius-card);
+    border: 1px solid var(--sf-line);
+    background: var(--sf-surface);
+    box-shadow: var(--sf-card-shadow);
   }
-  .sf-track-pulse::after {
+
+  .sf-carrier-mark {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    width: 3.5rem;
+    height: 3.5rem;
+    border-radius: var(--sf-radius-control);
+    border: 1px solid var(--sf-line);
+  }
+  .sf-carrier-monogram {
+    background: var(--sf-blush);
+    color: var(--sf-heading);
+  }
+
+  /* The number, isolated and LTR, with its copy action inside the chip. */
+  .sf-number-chip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 3.75rem;
+    padding-block: 0.375rem;
+    padding-inline: 1.125rem 0.5rem;
+    border-radius: var(--sf-radius-pill);
+    border: 1px solid var(--sf-line-strong);
+    background: var(--sf-canvas);
+  }
+  .sf-copy {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-height: 2.75rem;
+    padding-inline: 1.125rem;
+    border-radius: var(--sf-radius-pill);
+    background: var(--sf-action);
+    color: var(--sf-on-action);
+    font-size: 0.875rem;
+    font-weight: 600;
+    transition: background-color var(--sf-duration-fast) var(--sf-ease-standard);
+  }
+  .sf-copy:hover {
+    background: var(--sf-action-hover);
+  }
+
+  /* "Where is it now": the answer, large. Delivered turns the same block conclusive. */
+  .sf-hero {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    overflow: hidden;
+    padding: 1.125rem 1.25rem;
+    border-radius: var(--sf-radius-card);
+    border: 1px solid var(--sf-line);
+    background: linear-gradient(120deg, var(--sf-blush) -30%, var(--sf-blush-soft) 70%);
+  }
+  .sf-hero-badge {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 3.5rem;
+    height: 3.5rem;
+    border-radius: var(--sf-radius-pill);
+    background: var(--sf-surface);
+    color: var(--sf-action-ink);
+    box-shadow: 0 0 0 2px var(--sf-action), 0 6px 14px -6px var(--sf-heading);
+  }
+  .sf-hero-eyebrow {
+    font-size: var(--sf-text-label);
+    line-height: 1.4;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--sf-action-ink);
+  }
+  /*
+   * Carrier text carries dir="auto" (it can be Arabic inside an English page and the other way round), but its block
+   * stays flush with the column beside the markers: aligned by the PAGE's direction, not by the text's own.
+   */
+  .sf-track:dir(ltr) .sf-ui-align {
+    text-align: left;
+  }
+  .sf-track:dir(rtl) .sf-ui-align {
+    text-align: right;
+  }
+  .sf-hero-title {
+    font-family: var(--sf-font-display);
+    font-size: 1.625rem;
+    line-height: 1.25;
+    font-weight: var(--sf-display-weight);
+    color: var(--sf-heading);
+  }
+  .sf-hero[data-delivered] {
+    border-color: color-mix(in srgb, var(--sf-positive) 32%, var(--sf-line));
+    background: linear-gradient(120deg, color-mix(in srgb, var(--sf-positive) 16%, var(--sf-surface)) -30%, color-mix(in srgb, var(--sf-positive) 7%, var(--sf-surface)) 70%);
+  }
+  .sf-hero[data-delivered] .sf-hero-badge {
+    background: var(--sf-positive);
+    color: var(--sf-canvas);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--sf-positive) 22%, transparent), 0 6px 14px -6px var(--sf-positive);
+    animation: sf-pop var(--sf-duration-crossfade) var(--sf-ease-standard) both;
+  }
+  .sf-hero[data-delivered] .sf-hero-eyebrow {
+    color: var(--sf-positive);
+  }
+  /* One soft sheen across the delivered block, once. */
+  .sf-hero[data-delivered]::before {
     content: "";
     position: absolute;
-    inset: -0.3rem;
-    border-radius: var(--sf-radius-pill);
-    border: 2px solid currentColor;
-    opacity: 0.45;
-    animation: sf-track-pulse calc(var(--sf-duration-crossfade) * 2) var(--sf-ease-standard) infinite;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--sf-surface) 70%, transparent) 50%, transparent 70%);
+    transform: translateX(-100%);
+    animation: sf-sheen calc(var(--sf-duration-crossfade) * 2) var(--sf-ease-standard) var(--sf-duration-standard) 1 both;
   }
-  @keyframes sf-track-grow {
+  .sf-hero:dir(rtl)[data-delivered]::before {
+    transform: translateX(100%);
+    animation-name: sf-sheen-rtl;
+  }
+  /* Eight small ribbon-coloured dots leave the badge once and fade. */
+  .sf-confetti {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .sf-confetti i {
+    --a: calc(var(--k) * 45deg + 22.5deg);
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    width: 0.5rem;
+    height: 0.5rem;
+    margin: -0.25rem;
+    border-radius: var(--sf-radius-pill);
+    background: var(--sf-ribbon-dark);
+    opacity: 0;
+    animation: sf-confetti calc(var(--sf-duration-crossfade) * 1.4) var(--sf-ease-standard) var(--sf-duration-standard) 1 both;
+  }
+  .sf-confetti i:nth-child(3n + 2) {
+    background: var(--sf-ribbon-mid);
+  }
+  .sf-confetti i:nth-child(3n) {
+    background: var(--sf-positive);
+  }
+
+  /* Calm words in place of a line: no scans, nothing to draw. */
+  .sf-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.875rem;
+    padding: 1.125rem 1.25rem;
+    border-radius: var(--sf-radius-card);
+    border: 1px solid var(--sf-line);
+    background: var(--sf-blush-soft);
+  }
+  .sf-notice-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: var(--sf-radius-pill);
+    background: var(--sf-surface);
+    color: var(--sf-action-ink);
+    box-shadow: 0 0 0 1px var(--sf-line);
+  }
+
+  /*
+   * The journey. Vertical by default (a phone, or many scans): a marker column, then the text; the connector hangs from
+   * each marker to the next one's centre. Every marker sits in a 2.75rem box so the line runs through all their centres.
+   */
+  .sf-journey {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .sf-step {
+    --sf-mark: 2.75rem;
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--sf-mark) minmax(0, 1fr);
+    column-gap: 1rem;
+    animation: sf-fade-in var(--sf-duration-standard) var(--sf-ease-standard) both;
+    animation-delay: calc(var(--i, 0) * var(--sf-duration-standard) * 0.6);
+  }
+  .sf-rail {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    height: 100%;
+  }
+  .sf-marker {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    flex: none;
+    place-items: center;
+    box-sizing: border-box;
+    width: 2.25rem;
+    height: 2.25rem;
+    margin-block-start: 0.25rem;
+    border-radius: var(--sf-radius-pill);
+    background: var(--sf-action);
+    color: var(--sf-on-action);
+    box-shadow: 0 0 0 4px var(--sf-surface);
+    animation: sf-marker-in var(--sf-duration-standard) var(--sf-ease-standard) both;
+    animation-delay: calc(var(--i, 0) * var(--sf-duration-standard) * 0.6);
+  }
+  .sf-step[data-state="current"] .sf-marker {
+    width: var(--sf-mark);
+    height: var(--sf-mark);
+    margin-block-start: 0;
+    border: 3px solid var(--sf-action);
+    background: var(--sf-surface);
+    color: var(--sf-action-ink);
+    box-shadow:
+      0 0 0 4px var(--sf-surface),
+      0 0 0 6px var(--sf-blush);
+  }
+  .sf-step[data-state="current"] .sf-marker::after {
+    content: "";
+    position: absolute;
+    inset: -0.4rem;
+    border-radius: var(--sf-radius-pill);
+    border: 2px solid var(--sf-ribbon-mid);
+    animation: sf-pulse calc(var(--sf-duration-crossfade) * 3) var(--sf-ease-standard) infinite;
+  }
+  .sf-step[data-state="current"][data-delivered] .sf-marker {
+    border-color: var(--sf-positive);
+    background: var(--sf-positive);
+    color: var(--sf-canvas);
+    box-shadow:
+      0 0 0 4px var(--sf-surface),
+      0 0 0 6px color-mix(in srgb, var(--sf-positive) 22%, transparent);
+  }
+  .sf-step[data-state="current"][data-delivered] .sf-marker::after {
+    display: none;
+  }
+  .sf-step[data-state="later"] .sf-marker {
+    border: 2px dashed var(--sf-line-strong);
+    background: var(--sf-canvas);
+    color: var(--sf-ink-muted);
+  }
+
+  /* The connector from a marker to the next one. Filled = the parcel has been past; dashed = what the carrier lists beyond the current scan; tail = the open end of the line. */
+  .sf-seg {
+    position: absolute;
+    inset-block: calc(var(--sf-mark) / 2) calc(var(--sf-mark) / -2);
+    inset-inline-start: calc(50% - 1.5px);
+    width: 3px;
+    border-radius: var(--sf-radius-pill);
+    transform-origin: top;
+    --sf-seg-dir: to bottom;
+  }
+  .sf-seg[data-kind="filled"] {
+    background: linear-gradient(var(--sf-seg-dir), var(--sf-action), var(--sf-ribbon-mid));
+    animation: sf-seg-grow-y var(--sf-duration-slow) var(--sf-ease-standard) both;
+    animation-delay: calc(var(--i, 0) * var(--sf-duration-standard) * 0.6 + var(--sf-duration-fast));
+  }
+  .sf-seg[data-kind="dashed"] {
+    background: repeating-linear-gradient(var(--sf-seg-dir), var(--sf-line-strong) 0 5px, transparent 5px 10px);
+  }
+  .sf-seg[data-kind="tail"] {
+    inset-block-end: auto;
+    height: 2.25rem;
+    background: linear-gradient(var(--sf-seg-dir), var(--sf-ribbon-mid), transparent);
+    animation: sf-seg-grow-y var(--sf-duration-slow) var(--sf-ease-standard) both;
+    animation-delay: calc(var(--i, 0) * var(--sf-duration-standard) * 0.6 + var(--sf-duration-fast));
+  }
+
+  .sf-body {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.125rem;
+    padding-block: 0.4rem 1.75rem;
+  }
+  .sf-step:last-child .sf-body {
+    padding-block-end: 0;
+  }
+  .sf-step[data-tail] .sf-body {
+    padding-block-end: 2rem;
+  }
+  .sf-step-title {
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.45;
+    color: var(--sf-ink);
+  }
+  .sf-step[data-state="current"] .sf-step-title {
+    font-size: 1.0625rem;
+    color: var(--sf-heading);
+  }
+  .sf-step[data-state="later"] .sf-step-title {
+    font-weight: 500;
+    color: var(--sf-ink-muted);
+  }
+  .sf-step-support {
+    font-size: 0.9375rem;
+    line-height: 1.6;
+    color: var(--sf-ink-secondary);
+  }
+  .sf-step[data-state="later"] .sf-step-support {
+    color: var(--sf-ink-muted);
+  }
+  .sf-step-meta time span {
+    white-space: nowrap;
+  }
+  .sf-step-meta {
+    margin-block-start: 0.125rem;
+    font-size: 0.8125rem;
+    line-height: 1.55;
+    color: var(--sf-ink-muted);
+  }
+
+  /*
+   * Horizontal, when the card is wide enough for four steps or fewer: the markers sit on one line at each column's
+   * start, the text beneath. Start is the right in Arabic, so the journey runs right to left by itself; only the
+   * gradient directions (physical in CSS) and the sheen need an RTL twin. More than four scans stay vertical — a long
+   * list reads better top to bottom than squeezed into columns.
+   */
+  @container sf-trk (min-width: 40rem) {
+    .sf-journey:is([data-count="1"], [data-count="2"], [data-count="3"], [data-count="4"]) {
+      flex-direction: row;
+    }
+    .sf-journey:is([data-count="1"], [data-count="2"], [data-count="3"], [data-count="4"]) .sf-step {
+      display: flex;
+      flex: 1 1 0;
+      min-width: 0;
+      flex-direction: column;
+      gap: 0.875rem;
+    }
+    .sf-journey:is([data-count="1"], [data-count="2"], [data-count="3"], [data-count="4"]) .sf-rail {
+      justify-content: flex-start;
+      height: var(--sf-mark);
+      align-items: center;
+    }
+    .sf-journey:is([data-count="1"], [data-count="2"], [data-count="3"], [data-count="4"]) .sf-marker {
+      margin-block-start: 0;
+    }
+    .sf-journey:is([data-count="1"], [data-count="2"], [data-count="3"], [data-count="4"]) .sf-seg {
+      inset-block: calc(var(--sf-mark) / 2 - 1.5px) auto;
+      inset-inline: calc(var(--sf-mark) / 2) calc(var(--sf-mark) / -2);
+      width: auto;
+      height: 3px;
+      transform-origin: left center;
+      --sf-seg-dir: to right;
+    }
+    .sf-journey:is([data-count="1"], [data-count="2"], [data-count="3"], [data-count="4"]) .sf-seg[data-kind="filled"],
+    .sf-journey:is([data-count="1"], [data-count="2"], [data-count="3"], [data-count="4"]) .sf-seg[data-kind="tail"] {
+      animation-name: sf-seg-grow-x;
+    }
+    .sf-journey:is([data-count="1"], [data-count="2"], [data-count="3"], [data-count="4"]) .sf-seg[data-kind="dashed"] {
+      --sf-seg-dir: to right;
+    }
+    .sf-journey:is([data-count="1"], [data-count="2"], [data-count="3"], [data-count="4"]) .sf-seg[data-kind="tail"] {
+      inset-inline-end: auto;
+      width: 4.5rem;
+      height: 3px;
+    }
+    .sf-journey:is([data-count="1"], [data-count="2"], [data-count="3"], [data-count="4"]) .sf-body,
+    .sf-journey:is([data-count="1"], [data-count="2"], [data-count="3"], [data-count="4"]) .sf-step[data-tail] .sf-body,
+    .sf-journey:is([data-count="1"], [data-count="2"], [data-count="3"], [data-count="4"]) .sf-step:last-child .sf-body {
+      padding-block: 0;
+      padding-inline-end: 1rem;
+    }
+    .sf-journey:is([data-count="1"], [data-count="2"], [data-count="3"], [data-count="4"]):dir(rtl) .sf-seg {
+      transform-origin: right center;
+      --sf-seg-dir: to left;
+    }
+    .sf-journey:is([data-count="1"], [data-count="2"], [data-count="3"], [data-count="4"]):dir(rtl) .sf-seg[data-kind="dashed"] {
+      --sf-seg-dir: to left;
+    }
+  }
+
+  @keyframes sf-seg-grow-y {
     from {
       transform: scaleY(0);
     }
@@ -471,25 +848,98 @@
       transform: scaleY(1);
     }
   }
-  @keyframes sf-track-pulse {
+  @keyframes sf-seg-grow-x {
     from {
-      transform: scale(0.8);
-      opacity: 0.55;
+      transform: scaleX(0);
     }
     to {
-      transform: scale(1.25);
+      transform: scaleX(1);
+    }
+  }
+  @keyframes sf-marker-in {
+    from {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+  @keyframes sf-fade-in {
+    from {
+      opacity: 0;
+      transform: translateY(0.375rem);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes sf-pulse {
+    from {
+      transform: scale(0.85);
+      opacity: 0.7;
+    }
+    to {
+      transform: scale(1.2);
       opacity: 0;
     }
   }
-  @media (prefers-reduced-motion: reduce) {
-    .sf-track-fill {
-      animation: none;
+  @keyframes sf-pop {
+    0% {
+      transform: scale(0.6);
     }
-    /* A still ring: the current step stays distinct without moving. */
-    .sf-track-pulse::after {
+    60% {
+      transform: scale(1.1);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
+  @keyframes sf-sheen {
+    to {
+      transform: translateX(100%);
+    }
+  }
+  @keyframes sf-sheen-rtl {
+    to {
+      transform: translateX(-100%);
+    }
+  }
+  @keyframes sf-confetti {
+    0% {
+      opacity: 0;
+      transform: translate(0, 0) scale(0.4);
+    }
+    20% {
+      opacity: 1;
+    }
+    65% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+      transform: translate(calc(cos(var(--a)) * 3.25rem), calc(sin(var(--a)) * 3.25rem)) scale(1);
+    }
+  }
+
+  /* Reduced motion: the final state is the first paint. The current step keeps a still ring, so it stays distinct without moving. */
+  @media (prefers-reduced-motion: reduce) {
+    .sf-step,
+    .sf-marker,
+    .sf-seg,
+    .sf-hero-badge,
+    .sf-hero::before {
+      animation: none !important;
+    }
+    .sf-step[data-state="current"] .sf-marker::after {
       animation: none;
-      opacity: 0.45;
+      opacity: 0.5;
       transform: none;
+    }
+    .sf-confetti {
+      display: none;
     }
   }
 }

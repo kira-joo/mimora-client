@@ -100,27 +100,27 @@ describe("OrderView — progress", () => {
 });
 
 describe("OrderView — tracking", () => {
-  const tracking = { carrierName: "Aramex", trackingNumber: "AB123456", url: "https://aramex.example/track?n=AB123456" };
+  const tracking = { carrierName: "Aramex", trackingNumber: "AB123456" };
 
-  it("shows the carrier and number and links to the carrier's page, in a new tab without an opener", () => {
-    renderOrder({ ...base, status: "SHIPPED", tracking });
-    const link = screen.getByRole("link", { name: /Track your shipment/ });
-    expect(link).toHaveAttribute("href", tracking.url);
-    expect(link).toHaveAttribute("target", "_blank");
-    expect(link.getAttribute("rel")).toMatch(/noopener/);
+  it("shows the carrier and the number in an LTR chip — and no link out to the carrier", () => {
+    const { container } = renderOrder({ ...base, status: "SHIPPED", tracking });
+    expect(screen.getByText("Track with your carrier")).toBeInTheDocument();
     expect(screen.getByText("Aramex")).toBeInTheDocument();
     expect(screen.getByText("AB123456").closest("bdi")).toHaveAttribute("dir", "ltr");
+    expect(screen.queryByRole("link", { name: /track/i })).not.toBeInTheDocument();
+    expect(container.querySelector("a[href^='http']")).toBeNull();
   });
 
-  it("never renders a non-https link as a link, even if the backend sent one", () => {
-    renderOrder({ ...base, status: "SHIPPED", tracking: { ...tracking, url: "javascript:alert(1)" } });
-    expect(screen.queryByRole("link", { name: /Track your shipment/ })).not.toBeInTheDocument();
-    expect(screen.getByText("AB123456")).toBeInTheDocument();
+  it("never renders a carrier URL, even if one slipped into the payload", () => {
+    const hostile = { ...tracking, url: "https://egyptpost.gov.eg/ar-eg/TrackTrace/GetShipmentDetails?Barcode=AB123456" } as OrderDetail["tracking"];
+    const { container } = renderOrder({ ...base, status: "SHIPPED", tracking: hostile });
+    expect(container.innerHTML).not.toContain("egyptpost");
+    expect(container.querySelector("a[href*='TrackTrace']")).toBeNull();
   });
 
   it("shows nothing when no tracking was entered", () => {
     renderOrder({ ...base, status: "SHIPPED" });
-    expect(screen.queryByText("Tracking")).not.toBeInTheDocument();
+    expect(screen.queryByText("Track with your carrier")).not.toBeInTheDocument();
   });
 });
 

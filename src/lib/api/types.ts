@@ -424,8 +424,8 @@ export interface OrderDetail {
   canCancel: boolean;
   /** The customer's own note from checkout, echoed back. Absent when none was given. */
   notes?: string;
-  /** Carrier and tracking number staff entered. `url` was frozen when they did; render it only as an https link. */
-  tracking?: { carrierName: string; trackingNumber: string; url: string; logoUrl?: string; integration?: "link" | "api" };
+  /** Carrier and tracking number staff entered. The carrier's tracking URL is removed by the BFF and never reaches the browser. */
+  tracking?: { carrierName: string; trackingNumber: string; logoUrl?: string; integration?: "link" | "api" };
   /** Present when the order has an invoice. Orders placed before invoices existed have none. */
   invoiceNumber?: string;
   /** Customer-safe events only (B-13): a type and a time — never an actor or an internal note. */
@@ -528,7 +528,7 @@ export interface ShipmentTrackingResponse {
   shipment: null | {
     carrier: { key: string; name: string; logoUrl: string | null; integration: "link" | "api" };
     trackingNumber: string;
-    trackingUrl: string | null;
+    /* The backend also sends `trackingUrl`; the BFF removes it, so it is not part of what the browser receives. */
     tracking: null | {
       availability: TrackingAvailability;
       stale: boolean;

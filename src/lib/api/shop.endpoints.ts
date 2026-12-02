@@ -34,6 +34,7 @@ export const ShopEndpoints = {
   orderCancel: e("orders/:orderNumber/cancel", MethodType.POST),
   orderPaymentProof: e("orders/:orderNumber/payment-proof", MethodType.POST),
   orderInvoice: e("orders/:orderNumber/invoice", MethodType.GET),
+  orderShipmentTracking: e("orders/:orderNumber/shipment-tracking", MethodType.GET),
 
   profile: e("profile", MethodType.GET),
   profileUpdate: e("profile", MethodType.PUT),

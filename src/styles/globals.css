@@ -441,3 +441,55 @@
     }
   }
 }
+
+/* ---------------------------------------------------------------- order: shipment tracking timeline */
+@layer components {
+  /*
+   * Completed connectors grow downward once, on mount; the current dot carries a gentle pulsing ring. Durations and the
+   * curve are tokens; the stagger is derived from one (`--i` is the event's index). The lines are vertical, so RTL
+   * changes nothing but which side of the text the rail sits on (logical insets in the component).
+   */
+  .sf-track-fill {
+    transform-origin: top;
+    animation: sf-track-grow var(--sf-duration-slow) var(--sf-ease-standard) both;
+    animation-delay: calc(var(--i, 0) * var(--sf-duration-fast) / 3);
+  }
+  .sf-track-pulse::after {
+    content: "";
+    position: absolute;
+    inset: -0.3rem;
+    border-radius: var(--sf-radius-pill);
+    border: 2px solid currentColor;
+    opacity: 0.45;
+    animation: sf-track-pulse calc(var(--sf-duration-crossfade) * 2) var(--sf-ease-standard) infinite;
+  }
+  @keyframes sf-track-grow {
+    from {
+      transform: scaleY(0);
+    }
+    to {
+      transform: scaleY(1);
+    }
+  }
+  @keyframes sf-track-pulse {
+    from {
+      transform: scale(0.8);
+      opacity: 0.55;
+    }
+    to {
+      transform: scale(1.25);
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sf-track-fill {
+      animation: none;
+    }
+    /* A still ring: the current step stays distinct without moving. */
+    .sf-track-pulse::after {
+      animation: none;
+      opacity: 0.45;
+      transform: none;
+    }
+  }
+}

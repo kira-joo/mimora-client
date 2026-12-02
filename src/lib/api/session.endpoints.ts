@@ -1,5 +1,5 @@
 import { MethodType, type Endpoint } from "@kira-joo/frontend-toolkit-core/server";
-import type { Address, CartView, CustomerProfile, DeliveryAddress, Invoice, MatrixVariant, OrderDetail, OrderListItem, PlacedOrder, Quote, ReturnListItem, WishlistItem } from "./types";
+import type { Address, CartView, CustomerProfile, DeliveryAddress, Invoice, MatrixVariant, OrderDetail, OrderListItem, PlacedOrder, Quote, ReturnListItem, ShipmentTrackingResponse, WishlistItem } from "./types";
 
 /*
  * Browser → this app's own BFF (`/api/session/**`, base in session-client.ts).
@@ -33,6 +33,7 @@ export const SessionEndpoints = {
   order: { url: "orders/:orderNumber", methodType: MethodType.GET } as Endpoint<{ params: { orderNumber: string }; returnType: OrderDetail }>,
   cancelOrder: { url: "orders/:orderNumber/cancel", methodType: MethodType.POST } as Endpoint<{ params: { orderNumber: string }; body: { reason?: string }; returnType: { success: boolean } }>,
   orderInvoice: { url: "orders/:orderNumber/invoice", methodType: MethodType.GET } as Endpoint<{ params: { orderNumber: string }; returnType: Invoice }>,
+  orderShipmentTracking: { url: "orders/:orderNumber/shipment-tracking", methodType: MethodType.GET } as Endpoint<{ params: { orderNumber: string }; returnType: ShipmentTrackingResponse }>,
   paymentProof: { url: "orders/:orderNumber/payment-proof", methodType: MethodType.POST } as Endpoint<{ params: { orderNumber: string }; body: FormData; returnType: { proofId: string; submittedAt: string; paymentStatus: string } }>,
 
   updateProfile: { url: "profile", methodType: MethodType.PUT } as Endpoint<{ body: { name: string; email?: string }; returnType: CustomerProfile }>,

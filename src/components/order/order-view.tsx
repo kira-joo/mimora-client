@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { CheckCircle2, CircleAlert, Copy, ExternalLink, FileText, MapPin, Upload } from "lucide-react";
+import { CheckCircle2, CircleAlert, Copy, FileText, MapPin, Upload } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { cn } from "@kira-joo/frontend-toolkit-tailwind/server";
 import { Link } from "@/i18n/navigation";
@@ -11,8 +11,9 @@ import type { OrderDetail, OrderStatus, PaymentStatus } from "@/lib/api/types";
 import { paymentMethodName } from "@/lib/catalog/assurances";
 import { taxLine, type TaxMode } from "@/lib/checkout/tax-label";
 import { TaxAddedRow, TaxIncludesNote } from "@/components/checkout/tax-rows";
-import { formatDate, formatNumber, formatOrderNumber, formatPhone, formatPrice, formatTracking, localized } from "@/lib/format/numerals";
+import { formatDate, formatNumber, formatOrderNumber, formatPhone, formatPrice, localized } from "@/lib/format/numerals";
 import { isCompletedStatus, progressSteps } from "@/lib/order/order-progress";
+import { ShipmentTracking } from "@/components/order/shipment-tracking";
 import { newIdempotencyKey, useCancelOrder, useOrder, useUploadProof } from "@/lib/order/use-order";
 import { useStatusLabel } from "@/lib/order/use-order-labels";
 import type { Locale } from "@/i18n/routing";
@@ -113,7 +114,7 @@ export function OrderDetailView({ order, token, justPlaced, taxMode }: { order: 
           </section>
         ) : null}
 
-        <ShipmentTracking order={order} />
+        <ShipmentTracking order={order} token={token} />
 
         {order.notes ? (
           <section className="flex flex-col gap-1.5">
@@ -399,37 +400,5 @@ function OrderProgress({ order }: { order: OrderDetail }) {
         </li>
       ))}
     </ol>
-  );
-}
-
-/** Carrier and tracking number, as staff entered them. The link is the one frozen with the order, and only an https one is ever a link. */
-function ShipmentTracking({ order }: { order: OrderDetail }) {
-  const td = useTranslations("common.orderDocs");
-  const tracking = order.tracking;
-  if (!tracking) return null;
-  const linkable = tracking.url.startsWith("https://");
-  return (
-    <section className="flex flex-col gap-2 border border-line-strong bg-surface p-4">
-      <h2 className="font-semibold">{td("trackingTitle")}</h2>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[0.9375rem]">
-        <dt className="text-ink-secondary">{td("trackingCarrier")}</dt>
-        <dd dir="auto" className="font-medium">
-          {tracking.carrierName}
-        </dd>
-        <dt className="text-ink-secondary">{td("trackingNumber")}</dt>
-        <dd>
-          <bdi dir="ltr" className="code font-medium">
-            {formatTracking(tracking.trackingNumber)}
-          </bdi>
-        </dd>
-      </dl>
-      {linkable ? (
-        <a href={tracking.url} target="_blank" rel="noopener noreferrer" className="btn btn-secondary self-start">
-          <ExternalLink className="size-4" aria-hidden="true" />
-          {td("trackShipment")}
-          <span className="sr-only"> {td("opensNewTab")}</span>
-        </a>
-      ) : null}
-    </section>
   );
 }

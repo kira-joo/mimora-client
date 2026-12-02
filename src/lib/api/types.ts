@@ -425,7 +425,7 @@ export interface OrderDetail {
   /** The customer's own note from checkout, echoed back. Absent when none was given. */
   notes?: string;
   /** Carrier and tracking number staff entered. `url` was frozen when they did; render it only as an https link. */
-  tracking?: { carrierName: string; trackingNumber: string; url: string };
+  tracking?: { carrierName: string; trackingNumber: string; url: string; logoUrl?: string; integration?: "link" | "api" };
   /** Present when the order has an invoice. Orders placed before invoices existed have none. */
   invoiceNumber?: string;
   /** Customer-safe events only (B-13): a type and a time — never an actor or an internal note. */
@@ -497,3 +497,46 @@ export interface ReturnListItem {
   requestedAt: string;
   lineCount: number;
 }
+
+/** The vocabulary of a shipment's state — the carrier's own flags, never interpreted codes. */
+export type ShipmentStatus = "pending" | "in_transit" | "delivered" | "unknown";
+
+/** One scan. Text fields are the carrier's own words, verbatim (Arabic for Egypt Post); render with `dir="auto"`. */
+export interface TrackingEvent {
+  description: string;
+  date: string | null;
+  time: string | null;
+  /** ISO 8601, present only when the date (+ time) parsed unambiguously. */
+  occurredAt: string | null;
+  country: string | null;
+  city: string | null;
+  location: string | null;
+  /** The carrier's own stage label (e.g. "تم التسليم"), verbatim; shown small above the description when it differs. */
+  stage: string | null;
+  /** The carrier's step number, uninterpreted. */
+  step: number | null;
+  /** The current step — the one to highlight. */
+  isCurrent: boolean;
+  /** This step is completed (past). NOT "delivered": the delivery event is itself current, unfinished. */
+  isFinished: boolean;
+}
+
+export type TrackingAvailability = "ok" | "not_found" | "unavailable";
+
+/** `GET /api/shop/orders/:orderNumber/shipment-tracking`. `shipment` is null when the order has no tracking; `tracking` is null for a link-only carrier. Events are oldest first. */
+export interface ShipmentTrackingResponse {
+  shipment: null | {
+    carrier: { key: string; name: string; logoUrl: string | null; integration: "link" | "api" };
+    trackingNumber: string;
+    trackingUrl: string | null;
+    tracking: null | {
+      availability: TrackingAvailability;
+      stale: boolean;
+      fetchedAt: string | null;
+      status: ShipmentStatus;
+      currentDescription: string | null;
+      events: TrackingEvent[];
+    };
+  };
+}
+export type Shipment = NonNullable<ShipmentTrackingResponse["shipment"]>;

@@ -9,6 +9,9 @@ import { StoreProvider } from "@/components/providers/store-context";
 
 vi.mock("@/i18n/navigation", () => ({ Link: ({ children, href, className }: { children: React.ReactNode; href: string; className?: string }) => <a href={href} className={className}>{children}</a> }));
 
+// The carrier query has its own tests; here it fails, which is exactly the fallback the order page must survive.
+vi.mock("@/lib/order/use-shipment-tracking", () => ({ useShipmentTracking: () => ({ data: undefined, isError: true }) }));
+
 import { OrderDetailView } from "./order-view";
 
 const base: OrderDetail = {

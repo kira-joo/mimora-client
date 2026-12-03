@@ -152,3 +152,8 @@ describe("OrderView — customer note and invoice", () => {
     expect(screen.queryByRole("link", { name: "View invoice" })).not.toBeInTheDocument();
   });
 });
+
+it.each(["en", "ar"] as const)("shows two gift boxes and the unit fee in %s", (locale) => {
+  renderOrder({ ...base, giftWrap: { fee: "100", quantity: 2, unitFee: "50" }, total: "1005" }, locale);
+  expect(screen.getByText(/2 × .*50/)).toBeInTheDocument();
+});

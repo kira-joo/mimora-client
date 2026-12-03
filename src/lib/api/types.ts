@@ -408,7 +408,7 @@ export interface OrderDetail {
   discount: Money;
   tax: Money;
   /** Gift box & wrapping, when chosen: the fee the order paid (already in `total`). */
-  giftWrap?: { fee: Money };
+  giftWrap?: { fee: Money; quantity?: number; unitFee?: Money };
   total: Money;
   fulfilment: {
     mode: "DELIVERY" | "PICKUP";
@@ -456,6 +456,7 @@ export interface Invoice {
   shipping: Money;
   /** Gift box & wrapping, when the order included it. */
   giftWrap?: Money;
+  giftWrapBreakdown?: { quantity: number; unitFee: Money };
   /** `ADDED`: `amount` sits on top of the subtotal. `INCLUDED`: `amount` is already inside the total. The mode in force at placement. */
   tax: { mode: "INCLUDED" | "ADDED"; rate: number; amount: Money };
   total: Money;

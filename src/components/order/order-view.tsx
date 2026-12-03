@@ -178,7 +178,17 @@ export function OrderDetailView({ order, token, justPlaced, taxMode }: { order: 
             <Row label={t("subtotal")} value={price(order.subtotal)} />
             {order.discount !== "0" ? <Row label={t("discount")} value={`−${price(order.discount)}`} /> : null}
             <Row label={t("delivery")} value={order.fulfilment.fee === "0" ? t("free") : price(order.fulfilment.fee)} />
-            {order.giftWrap ? <Row label={t("giftWrapRow")} value={price(order.giftWrap.fee)} /> : null}
+            {order.giftWrap ? (
+              <div className="flex justify-between gap-2">
+                <dt>
+                  {t("giftWrapRow")}
+                  {order.giftWrap.quantity !== undefined && order.giftWrap.unitFee !== undefined
+                    ? <> (<bdi>{order.giftWrap.quantity} × {price(order.giftWrap.unitFee)}</bdi>)</>
+                    : null}
+                </dt>
+                <dd className="tabular text-end">{price(order.giftWrap.fee)}</dd>
+              </div>
+            ) : null}
             <TaxAddedRow line={tax} price={price} />
             <div className="flex items-baseline justify-between border-t border-line pt-3">
               <dt className="font-semibold">{t("total")}</dt>

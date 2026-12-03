@@ -249,7 +249,12 @@ export function InvoiceSheet({ invoice }: { invoice: Invoice }) {
         <dd className="tabular text-end">{hasValue(invoice.shipping) ? price(invoice.shipping) : common("free")}</dd>
         {invoice.giftWrap ? (
           <>
-            <dt>{common("giftWrapRow")}</dt>
+            <dt>
+              {common("giftWrapRow")}
+              {invoice.giftWrapBreakdown
+                ? <> (<bdi>{invoice.giftWrapBreakdown.quantity} × {price(invoice.giftWrapBreakdown.unitFee)}</bdi>)</>
+                : null}
+            </dt>
             <dd className="tabular text-end">{price(invoice.giftWrap)}</dd>
           </>
         ) : null}

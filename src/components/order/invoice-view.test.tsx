@@ -143,3 +143,8 @@ describe("InvoiceSheet — Arabic (D-10)", () => {
     expect(screen.getByText("Acme Store")).toBeInTheDocument();
   });
 });
+
+it.each(["en", "ar"] as const)("shows two gift boxes and the unit fee in %s", (locale) => {
+  renderInvoice({ ...base, giftWrap: "100", giftWrapBreakdown: { quantity: 2, unitFee: "50" }, total: "1005" }, locale);
+  expect(screen.getByText(/2 × .*50/)).toBeInTheDocument();
+});

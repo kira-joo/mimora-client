@@ -240,6 +240,7 @@
   "cancelFailed": "تعذّر إلغاء الطلب",
   "timeline_ORDER_PLACED": "تم استلام الطلب",
   "timeline_ORDER_CONFIRMED": "تم تأكيد الطلب",
+  "timeline_ORDER_EDITED": "تم تعديل الطلب",
   "timeline_ORDER_PROCESSING": "بدأ تجهيز الطلب",
   "timeline_ORDER_READY_FOR_PICKUP": "جاهز للاستلام",
   "timeline_ORDER_SHIPPED": "خرج للتوصيل",

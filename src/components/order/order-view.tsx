@@ -15,6 +15,7 @@ import { formatDate, formatNumber, formatOrderNumber, formatPhone, formatPrice, 
 import { isCompletedStatus, progressSteps } from "@/lib/order/order-progress";
 import { ShipmentTracking } from "@/components/order/shipment-tracking";
 import { newIdempotencyKey, useCancelOrder, useOrder, useUploadProof } from "@/lib/order/use-order";
+import { useGuestOrderToken } from "@/lib/order/guest-order-token";
 import { useStatusLabel } from "@/lib/order/use-order-labels";
 import type { Locale } from "@/i18n/routing";
 
@@ -30,11 +31,12 @@ const PAYMENT_TONE: Record<PaymentStatus, string> = { NOT_REQUIRED: "text-ink-se
  * the exact amount — the ORDER'S snapshot, what was agreed — with the proof
  * upload; a rejected proof reopens with the staff reason (MDS §13).
  */
-export function OrderView({ orderNumber, token, justPlaced, taxMode = null }: { orderNumber: string; token?: string; justPlaced: boolean; taxMode?: TaxMode | null }) {
+export function OrderView({ orderNumber, token: legacyToken, justPlaced, taxMode = null }: { orderNumber: string; token?: string; justPlaced: boolean; taxMode?: TaxMode | null }) {
   const t = useTranslations("common");
+  const token = useGuestOrderToken(legacyToken);
   const order = useOrder(orderNumber, token);
 
-  if (order.isLoading) return <div className="container-sf my-10 h-[60vh] animate-pulse bg-surface-muted motion-reduce:animate-none" aria-busy="true" />;
+  if (token === null || order.isLoading) return <div className="container-sf my-10 h-[60vh] animate-pulse bg-surface-muted motion-reduce:animate-none" aria-busy="true" />;
   if (order.isError || !order.data) {
     const status = apiStatus(order.error);
     return (
@@ -127,7 +129,7 @@ export function OrderDetailView({ order, token, justPlaced, taxMode }: { order: 
         ) : null}
 
         {order.invoiceNumber ? (
-          <Link href={`/orders/${order.orderNumber}/invoice${token ? `?t=${encodeURIComponent(token)}` : ""}`} className="btn btn-secondary self-start">
+          <Link href={`/orders/${order.orderNumber}/invoice${token ? `#t=${encodeURIComponent(token)}` : ""}`} className="btn btn-secondary self-start">
             <FileText className="size-4" aria-hidden="true" />
             {td("viewInvoice")}
           </Link>

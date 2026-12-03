@@ -10,12 +10,13 @@ import { SessionEndpoints } from "@/lib/api/session.endpoints";
  * origin as a request header — the BFF forwards it as `x-order-access-token`.
  * Polled while the tab is open (MDS §14 — tracking is polled, not pushed).
  */
-const tokenHeaders = (token?: string) => (token ? { "x-order-access-token": token } : undefined);
+const tokenHeaders = (token?: string | null) => (token ? { "x-order-access-token": token } : undefined);
 export const orderKey = (orderNumber: string) => ["order", orderNumber] as const;
 
-export function useOrder(orderNumber: string, token?: string) {
+export function useOrder(orderNumber: string, token?: string | null) {
   return useQuery({
     queryKey: orderKey(orderNumber),
+    enabled: token !== null,
     queryFn: () => sessionApi().request(SessionEndpoints.order, { params: { orderNumber }, headers: tokenHeaders(token) }),
     refetchInterval: 60_000,
     retry: false,
@@ -23,9 +24,10 @@ export function useOrder(orderNumber: string, token?: string) {
 }
 
 /** The order's invoice — same access rule as the order: the owner's session, or the guest's token. Not polled: an invoice does not change. */
-export function useInvoice(orderNumber: string, token?: string) {
+export function useInvoice(orderNumber: string, token?: string | null) {
   return useQuery({
     queryKey: ["invoice", orderNumber] as const,
+    enabled: token !== null,
     queryFn: () => sessionApi().request(SessionEndpoints.orderInvoice, { params: { orderNumber }, headers: tokenHeaders(token) }),
     retry: false,
     staleTime: 60_000,

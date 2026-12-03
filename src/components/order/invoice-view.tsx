@@ -9,6 +9,7 @@ import { apiStatus } from "@/lib/api/errors";
 import type { Invoice } from "@/lib/api/types";
 import { paymentMethodName } from "@/lib/catalog/assurances";
 import { formatDate, formatNumber, formatOrderNumber, formatPercent, formatPhone, formatPrice, formatSku, localized } from "@/lib/format/numerals";
+import { useGuestOrderToken } from "@/lib/order/guest-order-token";
 import { useInvoice } from "@/lib/order/use-order";
 import type { Locale } from "@/i18n/routing";
 import "./invoice-print.css";
@@ -24,13 +25,14 @@ const HEADING = "t-label text-ink-muted mb-1";
  * Numerals follow the locale (D-10: Arabic-Indic in `ar`) — except prices, Western everywhere (`formatPrice`), and identifiers people copy and file — the invoice and
  * order numbers, SKUs and phone numbers stay Western and are isolated so RTL never reorders them.
  */
-export function InvoiceView({ orderNumber, token }: { orderNumber: string; token?: string }) {
+export function InvoiceView({ orderNumber, token: legacyToken }: { orderNumber: string; token?: string }) {
   const t = useTranslations("common.orderDocs");
   const common = useTranslations("common");
+  const token = useGuestOrderToken(legacyToken);
   const invoice = useInvoice(orderNumber, token);
-  const back = token ? `/orders/${orderNumber}?t=${encodeURIComponent(token)}` : `/account/orders/${orderNumber}`;
+  const back = token ? `/orders/${orderNumber}#t=${encodeURIComponent(token)}` : `/account/orders/${orderNumber}`;
 
-  if (invoice.isLoading) return <div className="container-sf my-10 h-[60vh] animate-pulse bg-surface-muted motion-reduce:animate-none" aria-busy="true" aria-label={t("invoiceLoading")} />;
+  if (token === null || invoice.isLoading) return <div className="container-sf my-10 h-[60vh] animate-pulse bg-surface-muted motion-reduce:animate-none" aria-busy="true" aria-label={t("invoiceLoading")} />;
   if (invoice.isError || !invoice.data) {
     const status = apiStatus(invoice.error);
     const notFound = status === 404 || status === 401;

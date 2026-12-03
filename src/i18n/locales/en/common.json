@@ -240,6 +240,7 @@
   "cancelFailed": "We couldn't cancel the order",
   "timeline_ORDER_PLACED": "Order placed",
   "timeline_ORDER_CONFIRMED": "Order confirmed",
+  "timeline_ORDER_EDITED": "Order updated",
   "timeline_ORDER_PROCESSING": "Being prepared",
   "timeline_ORDER_READY_FOR_PICKUP": "Ready for collection",
   "timeline_ORDER_SHIPPED": "On its way",

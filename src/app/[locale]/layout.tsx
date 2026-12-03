@@ -31,7 +31,7 @@ import { AnnouncementBar } from "@/components/chrome/announcement-bar";
 import { Header } from "@/components/chrome/header";
 import { MobileTabBar } from "@/components/chrome/mobile-tab-bar";
 import { Footer } from "@/components/chrome/footer";
-import { Analytics } from "@vercel/analytics/next";
+import { StoreAnalytics } from "@/components/chrome/store-analytics";
 import { NewsletterSection } from "@/components/chrome/newsletter-section";
 import { FloatingWhatsApp } from "@/components/chrome/floating-whatsapp";
 import { whatsAppChatUrl } from "@/lib/chrome/footer-links";
@@ -227,7 +227,7 @@ export default async function LocaleLayout({
             <StoreUnavailable />
           )}
         </NextIntlClientProvider>
-        <Analytics />
+        <StoreAnalytics />
       </body>
     </html>
   );

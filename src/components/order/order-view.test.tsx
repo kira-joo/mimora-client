@@ -139,7 +139,7 @@ describe("OrderView — customer note and invoice", () => {
 
   it("links to the invoice when the order has one, carrying the guest's token", () => {
     renderOrder({ ...base, invoiceNumber: "INV-000042" }, "en", "tokentokentokentoken");
-    expect(screen.getByRole("link", { name: "View invoice" })).toHaveAttribute("href", "/orders/ORD-000117/invoice?t=tokentokentokentoken");
+    expect(screen.getByRole("link", { name: "View invoice" })).toHaveAttribute("href", "/orders/ORD-000117/invoice#t=tokentokentokentoken");
   });
 
   it("links to the invoice without a token for a signed-in customer", () => {

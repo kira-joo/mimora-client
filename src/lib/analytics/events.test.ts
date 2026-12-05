@@ -22,7 +22,7 @@ describe("event payload builders", () => {
 
   it("checkout events say how far the visitor got, not what is in the cart", () => {
     expect(beginCheckout(3)).toEqual({ name: "begin_checkout", params: { item_count: 3 } });
-    expect(addPaymentInfo("COD")).toEqual({ name: "add_payment_info", params: { payment_type: "COD" } });
+    expect(addPaymentInfo("INSTAPAY")).toEqual({ name: "add_payment_info", params: { payment_type: "INSTAPAY" } });
   });
 
   it("purchase carries the order number and the server's confirmed total, verbatim, and nothing else", () => {

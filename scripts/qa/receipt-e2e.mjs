@@ -4,11 +4,15 @@
 // every refusal case is exercised. PASS / FAIL / BLOCKED per check; exits 1 on any FAIL.
 //
 // Needs: the backend running WITH CLOUDINARY_* set (it refuses with 503 otherwise — reported as
-// BLOCKED, never as a pass), the storefront in front of it, a store offering a proof-required method
-// to guests (the ci-default fixture profile: WALLET / INSTAPAY), and staff access:
+// BLOCKED, never as a pass), the storefront in front of it, a store offering INSTAPAY or VODAFONE_CASH
+// to guests (the only methods a new order accepts; each requires a receipt), and staff access:
 //   STOREFRONT_URL (default http://localhost:3030)  BACKEND_URL (default http://localhost:3040)
 //   OWNER_EMAIL, OWNER_PASSWORD
 //   WAIT_FOR_EXPIRY=1   also waits out the 5-minute signed-link lifetime and checks the link dies.
+//
+// Deposit policy: the customer states the amount they transferred (multipart `amount`, next to the `proof` file), a receipt
+// alone confirms nothing, and staff verify a specific amount against a specific receipt (PUT verify {proofId, amount}).
+// Verifying the deposit leaves the order PARTIALLY_PAID — confirmable and shippable, never "paid in full".
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { addLine, discover, launch } from "./lib.mjs";
@@ -53,7 +57,7 @@ async function guestOrder() {
   }
   await page.waitForTimeout(2500);
   const methods = await page.locator('input[name="paymentMethod"]').evaluateAll((els) => els.map((e) => e.value));
-  const transfer = methods.find((m) => m !== "COD");
+  const transfer = methods.find((m) => ["INSTAPAY", "VODAFONE_CASH"].includes(m));
   if (!transfer) { await ctx.close(); return null; }
   await page.locator(`input[name="paymentMethod"][value="${transfer}"]`).check();
   await page.locator('input[name="terms"]').check();
@@ -87,6 +91,9 @@ check("upload through the storefront UI", uploaded, `${first.orderNumber} (${fir
 
 const entry = await queueEntry(first.orderNumber);
 check("tied to the right order", Boolean(entry?.proof?.proofId), `the staff queue lists ${first.orderNumber} with proof ${entry?.proof?.proofId ?? "none"}`);
+// The amount the page prefilled (the deposit still owed) travelled with the file and is what staff see as the claim.
+check("the claimed amount reached the server", Boolean(entry?.pendingProof?.amountClaimed) && Number(entry.pendingProof.amountClaimed) === Number(entry.depositRequired), `claimed ${entry?.pendingProof?.amountClaimed ?? "none"}, deposit required ${entry?.depositRequired ?? "none"}`);
+check("a receipt alone is not payment", Number(entry?.amountReceived ?? NaN) === 0, `amount received after upload: ${entry?.amountReceived ?? "unknown"}`);
 const signed = entry?.proof?.signedUrl ?? "";
 const signedFetch = signed ? await fetch(signed) : null;
 check("staff open it through the signed link", signedFetch?.ok === true && (signedFetch.headers.get("content-type") ?? "").startsWith("image/"), `GET signed link → ${signedFetch?.status} ${signedFetch?.headers.get("content-type")}`);
@@ -108,15 +115,19 @@ if (signed) {
 }
 
 const firstOrder = await orderByNumber(first.orderNumber);
-const verify = await admin("PUT", `/orders/${firstOrder._id}/payment/verify`, {});
+const refusedConfirm = await admin("PUT", `/orders/${firstOrder._id}/status`, { status: "CONFIRMED" });
+check("an unverified deposit cannot confirm the order", refusedConfirm.status === 409, `CONFIRMED before verification → ${refusedConfirm.status}`);
+// Verify exactly the amount the customer claimed (the deposit), against that receipt.
+const verify = await admin("PUT", `/orders/${firstOrder._id}/payment/verify`, { proofId: entry?.pendingProof?.proofId, amount: entry?.pendingProof?.amountClaimed });
 const afterVerify = await (await admin("GET", `/orders/${firstOrder._id}`)).json();
-check("verify", verify.ok && afterVerify.payment?.status === "VERIFIED", `PUT verify → ${verify.status}; payment ${afterVerify.payment?.status}`);
+check("verify the deposit", verify.ok && afterVerify.payment?.status === "PARTIALLY_PAID" && Number(afterVerify.payment?.amountReceived) === Number(entry?.pendingProof?.amountClaimed), `PUT verify → ${verify.status}; payment ${afterVerify.payment?.status}, received ${afterVerify.payment?.amountReceived}`);
 const ship = [];
 for (const status of ["CONFIRMED", "PROCESSING", "SHIPPED"]) ship.push(`${status} ${(await admin("PUT", `/orders/${firstOrder._id}/status`, { status })).status}`);
-check("a verified order can now ship", ship.every((s) => s.endsWith("200")), ship.join(", "));
+check("an order with a verified deposit can confirm and ship (the balance gates nothing)", ship.every((s) => s.endsWith("200")), ship.join(", "));
 await first.page.goto(first.url, { waitUntil: "load" });
-const paid = await first.page.getByText(/Payment confirmed|\bPaid\b/).first().waitFor({ timeout: 8000 }).then(() => true, () => false);
-check("the customer sees the payment confirmed", paid, paid ? "order page after verification" : `page shows: ${await pageSummary(first.page, "verified")}`);
+const partial = await first.page.getByText(/Partially paid/).first().waitFor({ timeout: 8000 }).then(() => true, () => false);
+const claimsPaid = (await first.page.getByText(/Paid in full/).count()) > 0;
+check("the customer sees 'partially paid', never 'paid in full'", partial && !claimsPaid, partial ? "order page after verification" : `page shows: ${await pageSummary(first.page, "verified")}`);
 
 // ── 6: rejection, and the customer can try again ─────────────────────────────────────────────────
 const second = await guestOrder();
@@ -124,13 +135,14 @@ await second.page.goto(second.url, { waitUntil: "load" });
 await second.page.locator('input[type="file"]').setInputFiles(receipt);
 await second.page.waitForTimeout(6000);
 const secondOrder = await orderByNumber(second.orderNumber);
-const reject = await admin("PUT", `/orders/${secondOrder._id}/payment/reject`, { reason: "The amount does not match" });
+const secondEntry = await queueEntry(second.orderNumber);
+const reject = await admin("PUT", `/orders/${secondOrder._id}/payment/reject`, { reason: "The amount does not match", proofId: secondEntry?.pendingProof?.proofId });
 const afterReject = await (await admin("GET", `/orders/${secondOrder._id}`)).json();
 check("reject", reject.ok && afterReject.payment?.status === "REJECTED" && afterReject.status === "PLACED", `PUT reject → ${reject.status}; payment ${afterReject.payment?.status}, order ${afterReject.status}`);
 const refusedShip = await admin("PUT", `/orders/${secondOrder._id}/status`, { status: "CONFIRMED" });
 const refusedShip2 = await admin("PUT", `/orders/${secondOrder._id}/status`, { status: "PROCESSING" });
 const refusedShip3 = await admin("PUT", `/orders/${secondOrder._id}/status`, { status: "SHIPPED" });
-check("a rejected payment still cannot ship", refusedShip3.status === 409, `CONFIRMED ${refusedShip.status}, PROCESSING ${refusedShip2.status}, SHIPPED ${refusedShip3.status}`);
+check("a rejected payment still cannot confirm or ship", [refusedShip, refusedShip2, refusedShip3].every((r) => r.status === 409), `CONFIRMED ${refusedShip.status}, PROCESSING ${refusedShip2.status}, SHIPPED ${refusedShip3.status}`);
 await second.page.goto(second.url, { waitUntil: "load" });
 const reasonShown = await second.page.getByText("The amount does not match").first().waitFor({ timeout: 8000 }).then(() => true, () => false);
 check("the customer sees the reason", reasonShown, reasonShown ? "rejection reason on the order page" : `page shows: ${await pageSummary(second.page, "rejected")}`);
@@ -139,9 +151,11 @@ await second.page.waitForTimeout(6000);
 check("the customer can upload a new receipt", (await second.page.getByText("We've received your receipt").count()) === 1, "after rejection");
 
 // ── 7: refusals — invalid type, oversized, no token, wrong token — at the BACKEND, not only the BFF ─
-const shopUpload = async (orderNumber, token, bytes, type, name) => {
+// `amount` defaults to a valid figure so each refusal below is about what it says; pass null to omit the field.
+const shopUpload = async (orderNumber, token, bytes, type, name, amount = "1") => {
   const form = new FormData();
   form.set("proof", new Blob([bytes], { type }), name);
+  if (amount !== null) form.set("amount", amount);
   const r = await fetch(`${backend}/api/shop/orders/${orderNumber}/payment-proof`, { method: "POST", headers: { "Idempotency-Key": crypto.randomUUID(), ...(token ? { "x-order-access-token": token } : {}) }, body: form });
   return r.status;
 };
@@ -149,6 +163,9 @@ const third = await guestOrder();
 check("invalid type is refused by the server", (await shopUpload(third.orderNumber, third.token, Buffer.from("not an image"), "text/plain", "receipt.txt")) === 400, "text/plain");
 check("a disguised file is refused by the server", (await shopUpload(third.orderNumber, third.token, Buffer.from("%PDF-1.4 fake"), "image/jpeg", "receipt.jpg")) === 400, "PDF bytes labelled image/jpeg");
 check("an oversized file is refused by the server", [400, 413].includes(await shopUpload(third.orderNumber, third.token, Buffer.concat([original, Buffer.alloc(9 * 1024 * 1024)]), "image/jpeg", "big.jpg")), "> 8 MB");
+check("a receipt with no amount is refused by the server", (await shopUpload(third.orderNumber, third.token, original, "image/jpeg", "r.jpg", null)) === 400, "no `amount` field");
+for (const bad of ["0", "-5", "10.555", "abc"]) check(`an invalid amount (${bad}) is refused by the server`, (await shopUpload(third.orderNumber, third.token, original, "image/jpeg", "r.jpg", bad)) === 400, "amount must be > 0 with at most 2 decimals");
+check("an amount above the order total is refused by the server", (await shopUpload(third.orderNumber, third.token, original, "image/jpeg", "r.jpg", "9999999")) === 400, "amount > total");
 check("no token: refused, indistinguishable from a missing order", (await shopUpload(third.orderNumber, null, original, "image/jpeg", "r.jpg")) === 404, "no x-order-access-token");
 check("another order's token: refused", (await shopUpload(third.orderNumber, first.token, original, "image/jpeg", "r.jpg")) === 404, "first order's token on the third order");
 const noStaff = await fetch(`${backend}/api/admin/payments/queue`);

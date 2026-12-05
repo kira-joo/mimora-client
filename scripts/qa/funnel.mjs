@@ -6,6 +6,10 @@
 // Usage: node scripts/qa/funnel.mjs [storefrontUrl]
 //   FIXTURE_MANIFEST=<file>   the seeder's manifest; when present the store's configuration is ASSERTED
 //                             (guest checkout on/off, payment methods) instead of merely observed.
+//
+// Payment policy (deposit): a NEW order accepts only INSTAPAY and VODAFONE_CASH, each with a receipt, and is confirmed only
+// after staff verify at least the deposit. COD is never offered — even if a fixture still lists it, the storefront hides it
+// and the server refuses it; both are asserted here. Every order this funnel places is therefore a transfer order.
 //   BACKEND_URL, OWNER_EMAIL, OWNER_PASSWORD   staff access, for the post-delivery journeys (the
 //                             store has to ship and deliver an order before it can be returned or reviewed).
 import { readFileSync } from "node:fs";
@@ -118,7 +122,11 @@ if (store.soldOut[0]) {
 } else blocked("sold out", "the store has no sold-out product to test against");
 
 // ── Checkout, shared by the guest and the signed-in journeys ───────────────────────────────────────
-async function fillCheckout(page, locale, method) {
+// What a new order may be paid with (payment policy). The funnel only ever picks one of these.
+const ACCEPTED = ["INSTAPAY", "VODAFONE_CASH"];
+const acceptedAmong = (methods) => methods.filter((m) => ACCEPTED.includes(m));
+
+async function fillCheckout(page, locale, method, { placeOrder = true } = {}) {
   const fill = async (selector, value) => { const f = page.locator(selector); if ((await f.count()) && !(await f.inputValue())) await f.fill(value); };
   await fill('input[name="phone"]', phone());
   await fill('input[name="name"]', locale === "ar" ? "منى سالم" : "Mona Salem");
@@ -136,16 +144,15 @@ async function fillCheckout(page, locale, method) {
   const chosen = method && methods.includes(method) ? method : methods[0];
   await page.locator(`input[name="paymentMethod"][value="${chosen}"]`).check();
   await page.locator('input[name="terms"]').check();
+  if (!placeOrder) return { methods, chosen };
   await page.locator('main form button[type="submit"]').click(); // main: the footer now carries a newsletter form too
   await page.waitForURL(/\/orders\//, { timeout: 20000 }).catch(() => {});
   return { methods, chosen };
 }
-const proofMethod = (methods) => methods.find((m) => m !== "COD");
 
 // ── 3. Guest checkout, both locales ────────────────────────────────────────────────────────────────
 let guestTransferOrder = null;
-let guestCodOrder = null;
-for (const [locale, width, preferProof] of [["ar", 390, false], ["en", 1280, true]]) {
+for (const [locale, width, preferred] of [["ar", 390, "INSTAPAY"], ["en", 1280, "VODAFONE_CASH"]]) {
   const J = `guest checkout ${locale}`;
   const { ctx, page, errors, net } = await context(width);
   await page.goto(`${base}/${locale}`, { waitUntil: "domcontentloaded" });
@@ -155,21 +162,41 @@ for (const [locale, width, preferProof] of [["ar", 390, false], ["en", 1280, tru
   const guestForm = (await page.locator('input[name="phone"]').count()) > 0;
   if (manifest) check(J, guestForm === manifest.guestCheckout, `guest checkout is ${manifest.guestCheckout ? "offered" : "withheld"}, as configured`);
   if (!guestForm) {
-    const placed = await page.evaluate(async () => (await fetch("/api/session/orders", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() }, body: JSON.stringify({ paymentMethod: "COD", termsVersionAccepted: 1, guestContact: { name: "x", phone: "01000000000" } }) })).status);
+    const placed = await page.evaluate(async () => (await fetch("/api/session/orders", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() }, body: JSON.stringify({ paymentMethod: "INSTAPAY", termsVersionAccepted: 1, guestContact: { name: "x", phone: "01000000000" } }) })).status);
     check(J, placed === 401, `a guest order is refused by the server too (${placed}), not merely hidden`);
     check(J, (await page.getByRole("link", { name: locale === "ar" ? /تسجيل الدخول/ : /Sign in/ }).count()) > 0, "checkout points the guest to sign in");
     await ctx.close();
     continue;
   }
   const methodsShown = await page.locator('input[name="paymentMethod"]').evaluateAll((els) => els.map((e) => e.value)).catch(() => []);
-  const { methods, chosen } = await fillCheckout(page, locale, preferProof ? proofMethod(methodsShown) : "COD");
-  if (manifest) check(J, JSON.stringify([...methods].sort()) === JSON.stringify([...manifest.paymentMethods].sort()), `payment methods offered are exactly the configured ones (${methods.join(", ")})`);
+  check(J, !methodsShown.includes("COD"), `COD is never offered for a new order (${methodsShown.join(", ") || "no method shown"})`);
+  if (manifest) {
+    // The store may still list legacy methods (COD, wallets); a new order is offered exactly the accepted ones among them.
+    const expected = acceptedAmong(manifest.paymentMethods);
+    check(J, JSON.stringify([...methodsShown].sort()) === JSON.stringify([...expected].sort()), `payment methods offered are the configured ones a new order may use (${methodsShown.join(", ") || "none"}; configured ${manifest.paymentMethods.join(", ")})`);
+  }
+  if (acceptedAmong(methodsShown).length === 0) {
+    check(J, false, "no InstaPay / Vodafone Cash method is offered — a new order cannot be placed (the fixture's payment settings must enable one with a destination)");
+    await ctx.close();
+    continue;
+  }
+  if (locale === "en") {
+    // The server refuses COD too, not merely the UI: fill the form (cart gets its fulfilment) and ask for it directly.
+    await fillCheckout(page, locale, preferred, { placeOrder: false });
+    const cod = await page.evaluate(async () => {
+      const r = await fetch("/api/session/orders", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() }, body: JSON.stringify({ paymentMethod: "COD", termsVersionAccepted: 1, guestContact: { name: "COD Probe", phone: "01000000001" } }) });
+      return { status: r.status, body: (await r.text()).slice(0, 200) };
+    });
+    check(J, cod.status >= 400 && cod.status < 500 && /payment/i.test(cod.body), `a COD order is refused by the server (${cod.status}: ${cod.body.slice(0, 90)})`);
+  }
+  const { chosen } = await fillCheckout(page, locale, preferred);
   const url = page.url();
   check(J, /\/orders\/ORD-\d+/.test(url), `order placed with ${chosen} → ${url.replace(/t=[^&]+/, "t=<token>")}`);
   check(J, /[?&]t=[A-Za-z0-9_-]{20,}/.test(url), "the guest received a tracking link with an access token");
   check(J, net.filter((n) => n.startsWith("POST /api/session/orders")).length === 1, "exactly one placement request");
   check(J, errors.length === 0, `no page errors ${errors.length ? JSON.stringify(errors) : ""}`);
-  if (chosen === "COD") guestCodOrder = url; else guestTransferOrder = url;
+  check(J, ACCEPTED.includes(chosen), `the order was placed with an accepted method (${chosen})`);
+  guestTransferOrder = url;
   await ctx.close();
 }
 
@@ -182,17 +209,29 @@ async function paymentJourney(orderUrl, ctxOverride) {
   check(J, (await page.getByText("Complete your payment").count()) === 1, "a transfer order asks for payment");
   const destination = (await page.locator("section dl").last().textContent())?.replace(/\s+/g, " ").trim() ?? "";
   check(J, destination.length > 5, `the snapshotted destination is shown: "${destination.slice(0, 80)}"`);
-  // ── 5. Receipt upload ──
+  // The deposit policy: what is required, what has been received, what remains — and a deposit the customer can see.
+  const summary = (await page.locator("main").innerText()).replace(/\s+/g, " ");
+  check(J, ["Order total", "Deposit required", "Amount received", "Remaining balance"].every((label) => summary.includes(label)), "the order page shows total, deposit required, amount received and remaining balance");
+  check(J, !/cash on delivery|pay on delivery/i.test(summary), "the order page never offers cash or pay-on-delivery");
+  // ── 5. Receipt upload (the amount transferred travels with the file) ──
+  const amountField = page.locator("#transfer-amount");
+  const prefilled = await amountField.inputValue().catch(() => "");
+  check("payment proof", Number(prefilled) > 0, `the amount field is prefilled with the deposit still owed (${prefilled || "empty"})`);
   await page.locator('input[type="file"]').setInputFiles(image);
   await page.waitForTimeout(4000);
-  if ((await page.getByText("We've received your receipt").count()) === 1) check("payment proof", true, "receipt uploaded, payment under review");
-  else if ((await page.getByText("We couldn't upload the receipt").count()) > 0) blocked("payment proof", "the backend's private file store (Cloudinary) is not configured here — the UI reported the failure correctly");
+  let uploaded = false;
+  if ((await page.getByText("We've received your receipt").count()) >= 1) {
+    uploaded = true;
+    check("payment proof", true, "receipt uploaded, payment under review");
+    check("payment proof", (await page.getByText("doesn't confirm your order yet").count()) >= 1, "the page says the receipt alone does not confirm the order");
+  } else if ((await page.getByText("We couldn't upload the receipt").count()) > 0) blocked("payment proof", "the backend's private file store (Cloudinary) is not configured here — the UI reported the failure correctly");
   else check("payment proof", false, "neither success nor a handled failure was shown");
   if (!ctxOverride) await ctx.close();
+  return uploaded;
 }
 if (guestTransferOrder) await paymentJourney(guestTransferOrder);
 
-const trackingUrl = guestCodOrder ?? guestTransferOrder;
+const trackingUrl = guestTransferOrder;
 if (trackingUrl) {
   const J = "order tracking";
   for (const locale of ["ar", "en"]) {
@@ -257,12 +296,15 @@ let customerOrder = null;
   check("cart merge", !cookies.some((c) => c.name === "sf_cart" && c.value), "the guest cart token is gone after the merge");
   check("session", cookies.some((c) => c.name === "sf_session" && c.httpOnly) && cookies.some((c) => c.name === "sf_refresh" && c.httpOnly && c.path === "/api/session/auth"), "session cookies are httpOnly; refresh is scoped to /api/session/auth");
   await go(page, `${base}/en/checkout`);
-  const { chosen } = await fillCheckout(page, "en", "COD");
+  const offered = await page.locator('input[name="paymentMethod"]').evaluateAll((els) => els.map((e) => e.value)).catch(() => []);
+  check(J, !offered.includes("COD"), `COD is never offered to a signed-in customer either (${offered.join(", ") || "no method shown"})`);
+  const { chosen } = acceptedAmong(offered).length ? await fillCheckout(page, "en", "INSTAPAY") : { chosen: null };
   customerOrder = page.url().match(/ORD-\d+/)?.[0] ?? null;
   check(J, Boolean(customerOrder), `signed-in order placed with ${chosen}: ${customerOrder}`);
   await go(page, `${base}/en/account/orders`);
   check(J, customerOrder !== null && (await page.getByText(customerOrder).count()) > 0, "the order is listed in the account");
-  if (customerOrder && chosen !== "COD" && !guestTransferOrder) await paymentJourney(`${base}/en/account/orders/${customerOrder}`, { ctx, page });
+  // Always upload a receipt for the signed-in order: delivering it below needs a verified deposit.
+  const signedInReceipt = customerOrder ? await paymentJourney(`${base}/en/account/orders/${customerOrder}`, { ctx, page }) : false;
   if (customerOrder) {
     const stranger = await context();
     await go(stranger.page, `${base}/en/orders/${customerOrder}`);
@@ -298,14 +340,25 @@ let customerOrder = null;
     const list = await (await admin("GET", `/orders?search=${customerOrder}`)).json();
     const id = (list.data ?? list).find?.((o) => o.orderNumber === customerOrder)?._id;
     let refused = null;
+    // A deposit-policy order is confirmed only once staff have verified at least the deposit: verify what the customer
+    // claimed (the deposit the page prefilled) against the pending receipt, exactly as the Staff console does.
+    if (signedInReceipt && id) {
+      const queue = await (await admin("GET", "/payments/queue?limit=100")).json();
+      const pending = (queue.data ?? []).find((o) => o.orderNumber === customerOrder)?.pendingProof;
+      if (pending) {
+        const verify = await admin("PUT", `/orders/${id}/payment/verify`, { proofId: pending.proofId, amount: pending.amountClaimed ?? "1" });
+        check("payment verify", verify.ok, `staff verified ${pending.amountClaimed} against receipt ${pending.proofId} → ${verify.status}`);
+      } else check("payment verify", false, "the uploaded receipt is not in the staff queue");
+    }
     for (const status of ["CONFIRMED", "PROCESSING", "SHIPPED", "DELIVERED"]) {
       const r = await admin("PUT", `/orders/${id}/status`, { status });
       if (!r.ok) { refused = `${status} → ${r.status} ${(await r.text()).slice(0, 120)}`; break; }
     }
-    if (refused && chosen !== "COD") {
-      check("payment safety", /^SHIPPED|^READY_FOR_PICKUP|^DELIVERED/.test(refused) && refused.includes("409"), `an unverified ${chosen} order cannot be shipped: ${refused.slice(0, 90)}`);
-      blocked("returns & reviews", `the order can only ship once its receipt is verified, and receipt upload needs Cloudinary here`);
-    } else if (refused) check("returns & reviews", false, `a COD order could not be delivered: ${refused}`);
+    if (refused && !signedInReceipt) {
+      // No receipt could be uploaded here (no private file store), so the deposit is unverified: confirmation is refused.
+      check("payment safety", /^CONFIRMED/.test(refused) && refused.includes("409"), `an order whose deposit is unverified cannot be confirmed: ${refused.slice(0, 90)}`);
+      blocked("returns & reviews", `the order can only be confirmed once its deposit is verified, and receipt upload needs Cloudinary here`);
+    } else if (refused) check("returns & reviews", false, `a ${chosen} order with a verified deposit could not be delivered: ${refused}`);
     else {
       await go(page, `${base}/en/account/orders/${customerOrder}`);
       check("returns & reviews", (await page.getByText("Delivered").count()) > 0, "the account shows the order Delivered");

@@ -13,7 +13,7 @@ import type { Locale } from "@/i18n/routing";
 import { EmptyState, ErrorState, ListSkeleton, PageHeading, SignedIn } from "./states";
 
 const STATUS_TONE: Record<OrderStatus, string> = { PLACED: "text-ink", CONFIRMED: "text-ink", PROCESSING: "text-ink", READY_FOR_PICKUP: "text-positive", SHIPPED: "text-ink", IN_TRANSIT: "text-ink", DELIVERED: "text-positive", COLLECTED: "text-positive", CANCELLED: "text-critical" };
-const PAYMENT_TONE: Record<PaymentStatus, string> = { NOT_REQUIRED: "text-ink-secondary", AWAITING_PAYMENT: "text-caution", SUBMITTED: "text-ink", VERIFIED: "text-positive", REJECTED: "text-critical", REFUNDED: "text-ink-secondary" };
+const PAYMENT_TONE: Record<PaymentStatus, string> = { NOT_REQUIRED: "text-ink-secondary", AWAITING_PAYMENT: "text-caution", SUBMITTED: "text-ink", PARTIALLY_PAID: "text-caution", VERIFIED: "text-positive", REJECTED: "text-critical", REFUNDED: "text-ink-secondary" };
 
 /** The customer's orders. Order status and payment status are two separate signals (MDS §14). There is no total, so "show more" while a page came back full. */
 export function OrdersList() {

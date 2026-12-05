@@ -366,11 +366,40 @@ export interface Quote {
   fulfilment: { mode: "DELIVERY" | "PICKUP"; fee: Money; zone?: string; dispatchBy: string; promisedWindow: { from: string; to: string } } | null;
   shippingPending: boolean;
   hasUnavailableLines: boolean;
+  /**
+   * The deposit the server requires to confirm this order (payment policy DEPOSIT_50_V1). Server-computed, never derived
+   * here. `null` while the total is not final (shipping pending); absent from a backend that predates the policy.
+   */
+  depositRequired?: Money | null;
 }
 
 /** `SHIPPED` is "dispatched"; `IN_TRANSIT` is an optional step after it; `COLLECTED` ends a pickup (an older pickup may still end as `DELIVERED`). */
 export type OrderStatus = "PLACED" | "CONFIRMED" | "PROCESSING" | "READY_FOR_PICKUP" | "SHIPPED" | "IN_TRANSIT" | "DELIVERED" | "COLLECTED" | "CANCELLED";
-export type PaymentStatus = "NOT_REQUIRED" | "AWAITING_PAYMENT" | "SUBMITTED" | "VERIFIED" | "REJECTED" | "REFUNDED";
+export type PaymentStatus = "NOT_REQUIRED" | "AWAITING_PAYMENT" | "SUBMITTED" | "PARTIALLY_PAID" | "VERIFIED" | "REJECTED" | "REFUNDED";
+
+/** One receipt the customer submitted, oldest first. `amountClaimed` is theirs; `amountVerified` is what staff counted. */
+export interface PaymentProofView {
+  submittedAt: string;
+  status: "SUBMITTED" | "VERIFIED" | "REJECTED";
+  amountClaimed?: Money;
+  amountVerified?: Money;
+  reviewedAt?: string;
+  rejectionReason?: string;
+}
+
+/** Stamped onto an order's payment at placement under the deposit policy; absent on legacy orders (the client branches on `policy`). */
+export interface PolicyPaymentFields {
+  policy: string;
+  depositRequired: Money;
+  amountReceived: Money;
+  depositOutstanding: Money;
+  remainingBalance: Money;
+  overpaid: Money;
+  depositMet: boolean;
+  proofs: PaymentProofView[];
+}
+type NoPolicy = { [K in keyof PolicyPaymentFields]?: undefined };
+
 
 export interface PlacedOrder {
   orderId: string;
@@ -381,6 +410,8 @@ export interface PlacedOrder {
   total: Money;
   status: OrderStatus;
   paymentStatus: PaymentStatus;
+  /** Present for orders placed under the deposit policy. */
+  depositRequired?: Money;
   promisedWindow?: { from: string; to: string };
   /** Guest orders only: the tracking credential, shown once (as a link). */
   accessToken?: string;
@@ -420,7 +451,7 @@ export interface OrderDetail {
     pickupLocationSnapshot?: { name: string; address: string; phone?: string };
   };
   /** The destination and instructions are the order's SNAPSHOT — what the customer agreed to pay, not today's settings. */
-  payment: { method: string; status: PaymentStatus; rejectionReason?: string; destination?: { accountName?: string; number?: string; handle?: string }; instructions?: Localized };
+  payment: { method: string; status: PaymentStatus; rejectionReason?: string; destination?: { accountName?: string; number?: string; handle?: string }; instructions?: Localized } & (NoPolicy | PolicyPaymentFields);
   canCancel: boolean;
   /** The customer's own note from checkout, echoed back. Absent when none was given. */
   notes?: string;
@@ -460,7 +491,7 @@ export interface Invoice {
   /** `ADDED`: `amount` sits on top of the subtotal. `INCLUDED`: `amount` is already inside the total. The mode in force at placement. */
   tax: { mode: "INCLUDED" | "ADDED"; rate: number; amount: Money };
   total: Money;
-  payment: { method: string; status: PaymentStatus };
+  payment: { method: string; status: PaymentStatus } & (NoPolicy | Pick<PolicyPaymentFields, "policy" | "depositRequired" | "amountReceived" | "remainingBalance">);
   refunds: { total: Money; entries: Array<{ kind: "PAYMENT" | "RETURN"; amount: Money; at?: string; reference?: string; returnNumber?: string }> };
 }
 

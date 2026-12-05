@@ -157,3 +157,127 @@ it.each(["en", "ar"] as const)("shows two gift boxes and the unit fee in %s", (l
   renderOrder({ ...base, giftWrap: { fee: "100", quantity: 2, unitFee: "50" }, total: "1005" }, locale);
   expect(screen.getByText(/2 × .*50/)).toBeInTheDocument();
 });
+
+describe("OrderView — deposit policy (stamped) vs legacy", () => {
+  const stampedPayment = (overrides: Record<string, unknown> = {}): OrderDetail["payment"] =>
+    ({
+      method: "INSTAPAY",
+      status: "AWAITING_PAYMENT",
+      destination: { accountName: "Mimora", handle: "mimora@instapay" },
+      policy: "DEPOSIT_50_V1",
+      depositRequired: "35",
+      amountReceived: "0",
+      depositOutstanding: "35",
+      remainingBalance: "70",
+      overpaid: "0",
+      depositMet: false,
+      proofs: [],
+      ...overrides,
+    }) as OrderDetail["payment"];
+  const stamped = (payment: OrderDetail["payment"], status: OrderDetail["status"] = "PLACED"): OrderDetail => ({ ...base, status, paymentStatus: payment.status, payment });
+
+  it("leaves a legacy COD order exactly as before: pay on delivery, no deposit rows, no amount field", () => {
+    renderOrder(base);
+    expect(screen.getByText("Cash on delivery")).toBeInTheDocument();
+    expect(screen.queryByText(enMessages.depositRequiredLabel)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(enMessages.transferAmountLabel)).not.toBeInTheDocument();
+  });
+
+  it("leaves a legacy transfer order's upload as before: 'Amount to pay' is the total and there is no amount input", () => {
+    renderOrder({ ...base, paymentStatus: "AWAITING_PAYMENT", payment: { method: "INSTAPAY", status: "AWAITING_PAYMENT", destination: { handle: "mimora@instapay" } } });
+    expect(screen.getByText(enMessages.amountToPay)).toBeInTheDocument();
+    expect(screen.queryByLabelText(enMessages.transferAmountLabel)).not.toBeInTheDocument();
+    expect(screen.getByText(enMessages.payment_AWAITING_PAYMENT, { exact: false })).toBeInTheDocument();
+  });
+
+  it("shows total, deposit, received and remaining for a stamped order, with the balance note and no cash wording", () => {
+    renderOrder(stamped(stampedPayment()));
+    for (const label of [enMessages.orderTotalLabel, enMessages.depositRequiredLabel, enMessages.amountReceivedLabel, enMessages.remainingBalanceLabel, enMessages.depositOutstandingLabel]) expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.getByText(enMessages.remainingBalanceNote)).toBeInTheDocument();
+    expect(screen.getByText(enMessages.depositNotVerified.replace("{deposit}", "EGP 35"), { exact: false })).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/cash on delivery|pay on delivery/i);
+  });
+
+  it("prefills the amount with the deposit outstanding, LTR, decimal keyboard", () => {
+    renderOrder(stamped(stampedPayment()));
+    const input = screen.getByLabelText(enMessages.transferAmountLabel);
+    expect(input).toHaveValue("35");
+    expect(input).toHaveAttribute("inputmode", "decimal");
+    expect(input).toHaveAttribute("dir", "ltr");
+  });
+
+  it("prefills the remaining balance once the deposit is verified, and says the deposit is verified and the order can be confirmed", () => {
+    renderOrder(stamped(stampedPayment({ status: "PARTIALLY_PAID", amountReceived: "35", depositOutstanding: "0", remainingBalance: "35", depositMet: true, proofs: [{ submittedAt: "2026-03-01T11:00:00.000Z", status: "VERIFIED", amountClaimed: "35", amountVerified: "35" }] })));
+    expect(screen.getByLabelText(enMessages.transferAmountLabel)).toHaveValue("35");
+    expect(screen.getByText(enMessages.depositVerifiedConfirmable)).toBeInTheDocument();
+    expect(screen.getByText(enMessages.payment_PARTIALLY_PAID, { exact: false })).toBeInTheDocument();
+    expect(screen.queryByText(enMessages.payment_VERIFIED)).not.toBeInTheDocument();
+    expect(screen.getByText(enMessages.proofStatus_VERIFIED)).toBeInTheDocument();
+  });
+
+  it("blocks an invalid amount before any request and tells the customer", async () => {
+    const { default: userEvent } = await import("@testing-library/user-event");
+    renderOrder(stamped(stampedPayment()));
+    const input = screen.getByLabelText(enMessages.transferAmountLabel);
+    await userEvent.clear(input);
+    await userEvent.type(input, "10.555");
+    await userEvent.click(screen.getByRole("button", { name: enMessages.uploadReceipt }));
+    expect(screen.getByRole("alert")).toHaveTextContent(enMessages.transferAmountInvalid);
+    expect(input).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("offers no upload while a receipt is under review, and says upload alone does not confirm the order", () => {
+    renderOrder(stamped(stampedPayment({ status: "SUBMITTED", proofs: [{ submittedAt: "2026-03-01T11:00:00.000Z", status: "SUBMITTED", amountClaimed: "35" }] })));
+    expect(screen.queryByLabelText(enMessages.transferAmountLabel)).not.toBeInTheDocument();
+    expect(screen.getByText(enMessages.proofReceivedPolicyBody)).toBeInTheDocument();
+  });
+
+  it("shows a rejected receipt's reason in the history and reopens the upload", () => {
+    renderOrder(stamped(stampedPayment({ status: "REJECTED", rejectionReason: "Blurry", proofs: [{ submittedAt: "2026-03-01T11:00:00.000Z", status: "REJECTED", amountClaimed: "35", rejectionReason: "Blurry" }] })));
+    expect(screen.getAllByText(/Blurry/).length).toBeGreaterThan(0);
+    expect(screen.getByLabelText(enMessages.transferAmountLabel)).toBeInTheDocument();
+  });
+
+  it("says 'paid in full' only when nothing remains, and offers no upload then", () => {
+    renderOrder(stamped(stampedPayment({ status: "VERIFIED", amountReceived: "105", depositOutstanding: "0", remainingBalance: "0", depositMet: true }), "CONFIRMED"));
+    expect(screen.getByText(enMessages.payment_PAID_IN_FULL, { exact: false })).toBeInTheDocument();
+    expect(screen.queryByLabelText(enMessages.transferAmountLabel)).not.toBeInTheDocument();
+    expect(screen.queryByText(enMessages.remainingBalanceNote)).not.toBeInTheDocument();
+  });
+
+  it("offers no upload on a cancelled stamped order", () => {
+    renderOrder(stamped(stampedPayment(), "CANCELLED"));
+    expect(screen.queryByLabelText(enMessages.transferAmountLabel)).not.toBeInTheDocument();
+  });
+
+  it("notes an overpayment", () => {
+    renderOrder(stamped(stampedPayment({ status: "VERIFIED", amountReceived: "110", depositOutstanding: "0", remainingBalance: "0", overpaid: "5", depositMet: true })));
+    expect(screen.getByText(/more than your order total/)).toBeInTheDocument();
+  });
+
+  it("renders in Arabic with every term and no missing key", () => {
+    renderOrder(stamped(stampedPayment({ status: "PARTIALLY_PAID", amountReceived: "35", depositOutstanding: "0", remainingBalance: "35", depositMet: true })), "ar");
+    const text = document.body.textContent ?? "";
+    expect(text).not.toMatch(/\[missing/);
+    for (const term of ["العربون المطلوب", "المبلغ المستلم", "المبلغ المتبقي", "مدفوع جزئيًا", "إنستاباي"]) expect(text).toContain(term);
+    expect(text).not.toContain("الدفع عند الاستلام");
+  });
+});
+
+describe("OrderView — what happens next", () => {
+  it("tells a stamped order to pay the deposit and upload a receipt; a legacy order keeps its message", () => {
+    const { unmount } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <NextIntlClientProvider locale="en" messages={{ common: enMessages }}>
+          <StoreProvider value={{ currency: "EGP", timeZone: "Africa/Cairo", storeName: { ar: "", en: "" }, allowVisitorGround: false }}>
+            <OrderDetailView order={{ ...base, payment: { method: "INSTAPAY", status: "AWAITING_PAYMENT", policy: "DEPOSIT_50_V1", depositRequired: "35", amountReceived: "0", depositOutstanding: "35", remainingBalance: "70", overpaid: "0", depositMet: false, proofs: [] } }} justPlaced taxMode={null} />
+          </StoreProvider>
+        </NextIntlClientProvider>
+      </QueryClientProvider>
+    );
+    expect(screen.getByText(enMessages.whatNextPolicyBody)).toBeInTheDocument();
+    unmount();
+    renderOrder(base);
+    expect(screen.queryByText(enMessages.whatNextPolicyBody)).not.toBeInTheDocument();
+  });
+});

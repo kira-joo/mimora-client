@@ -34,6 +34,17 @@ describe("paymentMethodName", () => {
   });
 });
 
+describe("storeAssurances — payment line", () => {
+  const row = (method: string) => ({ method, order: 0, requiresProof: method !== "COD" });
+  it("lists only the methods a new order accepts — COD is never advertised", () => {
+    expect(storeAssurances("en", t, fulfilment, [], [row("COD"), row("INSTAPAY"), row("VODAFONE_CASH")]).payment).toBe("paymentInstapay:{}, paymentVodafoneCash:{}");
+    expect(storeAssurances("ar", t, fulfilment, [], [row("COD"), row("INSTAPAY"), row("VODAFONE_CASH")]).payment).toBe("paymentInstapay:{}، paymentVodafoneCash:{}");
+  });
+  it("says nothing when only COD is listed", () => {
+    expect(storeAssurances("en", t, fulfilment, [], [row("COD")]).payment).toBeUndefined();
+  });
+});
+
 describe("storeAssurances — returns line", () => {
   it("states the problem-reporting window in hours: one day is 24 hours, never a 14-day return promise", () => {
     expect(storeAssurances("en", t, { ...fulfilment, returnWindowDays: 1 }, [], []).returns).toBe('returnsLine:{"hours":"24"}');

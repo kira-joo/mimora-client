@@ -16,10 +16,10 @@ import { SessionPrivacyEndpoints } from "@/lib/api/privacy.endpoints";
 import { addPaymentInfo, beginCheckout, purchase as purchaseEvent } from "@/lib/analytics/events";
 import { track } from "@/lib/analytics/track";
 import { apiDetails, apiMessage, apiStatus, fieldErrors } from "@/lib/api/errors";
-import type { DeliveryZone, FulfilmentSettings, PaymentMethodView, PickupLocation } from "@/lib/api/types";
+import type { DeliveryZone, FulfilmentSettings, PaymentMethodView, PickupLocation, Quote } from "@/lib/api/types";
 import { useAddresses } from "@/lib/account/use-account";
 import { cartKeys, useCart, useQuote, useSetFulfilment } from "@/lib/cart/use-cart";
-import { addressToDraft, availableModes, fulfilmentDraft, matchesSaved, missingFields, sortedMethods, type CheckoutDraft, type CheckoutErrors } from "@/lib/checkout/checkout-model";
+import { addressToDraft, availableModes, fulfilmentDraft, matchesSaved, missingFields, checkoutMethods, type CheckoutDraft, type CheckoutErrors } from "@/lib/checkout/checkout-model";
 import { taxModeOf } from "@/lib/checkout/tax-label";
 import type { HoursView } from "@/lib/catalog/operating-hours";
 import { paymentMethodName } from "@/lib/catalog/assurances";
@@ -71,7 +71,7 @@ export function CheckoutView({ config, mayHaveCart = true }: { config: CheckoutC
   const idempotencyKey = useRef<string | null>(null);
 
   const modes = useMemo(() => availableModes(config.settings, config.pickupLocations), [config.settings, config.pickupLocations]);
-  const methods = useMemo(() => sortedMethods(config.paymentMethods), [config.paymentMethods]);
+  const methods = useMemo(() => checkoutMethods(config.paymentMethods), [config.paymentMethods]);
   const guest = !customer;
 
   const [draft, setDraft] = useState<CheckoutDraft>(() => ({
@@ -385,6 +385,7 @@ export function CheckoutView({ config, mayHaveCart = true }: { config: CheckoutC
               ))}
             </div>
             {errors.paymentMethod ? <FieldError id="payment-error">{errors.paymentMethod}</FieldError> : null}
+            <DepositNotice quote={q} />
           </Section>
 
           <Section step={(modes.length > 1 ? 4 : 3) + (draft.mode ? 1 : 0)} title={t("review")}>
@@ -443,9 +444,19 @@ export function CheckoutView({ config, mayHaveCart = true }: { config: CheckoutC
             </label>
             {errors.terms ? <FieldError id="terms-error">{errors.terms}</FieldError> : null}
             {q && !q.shippingPending ? (
-              <div className="flex items-center justify-between border-t border-line pt-4">
-                <span className="font-semibold">{t("total")}</span>
-                <span className="t-price">{formatPrice(locale, q.total, currency)}</span>
+              <div className="flex flex-col gap-2 border-t border-line pt-4">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold">{t("total")}</span>
+                  <span className="t-price">{formatPrice(locale, q.total, currency)}</span>
+                </div>
+                {q.depositRequired ? (
+                  <div className="flex items-center justify-between text-[0.9375rem]">
+                    <span className="text-ink-secondary">{t("checkoutDepositRow")}</span>
+                    <bdi dir="ltr" className="tabular font-medium">
+                      {formatPrice(locale, q.depositRequired, currency)}
+                    </bdi>
+                  </div>
+                ) : null}
               </div>
             ) : null}
             {failure ? (
@@ -477,6 +488,25 @@ export function CheckoutView({ config, mayHaveCart = true }: { config: CheckoutC
         <div className="flex max-w-prose flex-col gap-3 whitespace-pre-line text-[0.9375rem] leading-relaxed text-ink-secondary">{legal === "returns" ? config.returns?.body : config.terms.body}</div>
       </Sheet>
     </div>
+  );
+}
+
+/**
+ * The deposit an order needs before it can be confirmed — the SERVER's figure (`quote.depositRequired`), shown once the
+ * quote has a final total (null while delivery is unpriced). It never computes the amount, and never implies that
+ * uploading a receipt confirms the order.
+ */
+export function DepositNotice({ quote }: { quote: Quote | undefined }) {
+  const locale = useLocale() as Locale;
+  const t = useTranslations("common");
+  const currency = useCurrency();
+  const deposit = quote && !quote.shippingPending ? quote.depositRequired : null;
+  return (
+    <p className="border border-line-strong bg-surface-muted p-4 text-[0.9375rem] text-ink-secondary" role="note">
+      {deposit
+        ? t("checkoutDepositNotice", { deposit: formatPrice(locale, deposit, currency) })
+        : t("checkoutDepositPending")}
+    </p>
   );
 }
 

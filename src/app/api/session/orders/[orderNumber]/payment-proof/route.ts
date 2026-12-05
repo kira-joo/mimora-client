@@ -22,5 +22,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ ord
   }
   const body = new FormData();
   body.set("proof", file, file.name);
+  // The amount the customer says they transferred — relayed as typed (a short string); the backend validates it (> 0, 2 dp, <= total).
+  const amount = form?.get("amount");
+  if (typeof amount === "string" && amount.trim()) body.set("amount", amount.trim().slice(0, 32));
   return toResponse(await shopRequest(request, ShopEndpoints.orderPaymentProof, { params: await params, body }));
 }

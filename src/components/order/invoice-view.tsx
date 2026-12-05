@@ -8,6 +8,7 @@ import { useCurrency, useStore } from "@/components/providers/store-context";
 import { apiStatus } from "@/lib/api/errors";
 import type { Invoice } from "@/lib/api/types";
 import { paymentMethodName } from "@/lib/catalog/assurances";
+import { paymentLabelKey, policyPayment } from "@/lib/payment/payment-policy";
 import { formatDate, formatNumber, formatOrderNumber, formatPercent, formatPhone, formatPrice, formatSku, localized } from "@/lib/format/numerals";
 import { useGuestOrderToken } from "@/lib/order/guest-order-token";
 import { useInvoice } from "@/lib/order/use-order";
@@ -73,6 +74,7 @@ export function InvoiceSheet({ invoice }: { invoice: Invoice }) {
   const voided = invoice.status === "VOID";
   const rate = formatPercent(locale, invoice.tax.rate);
   const hasValue = (amount: string) => Number(amount) > 0;
+  const stamped = policyPayment(invoice.payment);
   const address = invoice.fulfilment.address;
   const pickup = invoice.fulfilment.pickupLocation;
   const sellerName = invoice.seller ? localized(invoice.seller.name, locale) : "";
@@ -274,8 +276,19 @@ export function InvoiceSheet({ invoice }: { invoice: Invoice }) {
         <h2 className={HEADING}>{t("invoicePayment")}</h2>
         <p className="text-[0.9375rem]">
           {/* COD needs no payment step: its method name says it all (as on the order page). Otherwise the method, then where the payment stands. */}
-          {invoice.payment.status === "NOT_REQUIRED" ? paymentMethodName(invoice.payment.method, common) : `${paymentMethodName(invoice.payment.method, common)} · ${common(`payment_${invoice.payment.status}`)}`}
+          {invoice.payment.status === "NOT_REQUIRED" ? paymentMethodName(invoice.payment.method, common) : `${paymentMethodName(invoice.payment.method, common)} · ${common(`payment_${paymentLabelKey(invoice.payment)}`)}`}
         </p>
+        {stamped ? (
+          /* Deposit policy: what was required, what staff verified, what remains — figures as the server stamped them. */
+          <dl className="mt-2 grid max-w-sm grid-cols-[1fr_auto] gap-x-6 gap-y-1 text-[0.9375rem]">
+            <dt>{common("depositRequiredLabel")}</dt>
+            <dd className="tabular text-end">{price(stamped.depositRequired)}</dd>
+            <dt>{common("amountReceivedLabel")}</dt>
+            <dd className="tabular text-end">{price(stamped.amountReceived)}</dd>
+            <dt className="font-semibold">{common("remainingBalanceLabel")}</dt>
+            <dd className="tabular text-end font-semibold">{price(stamped.remainingBalance)}</dd>
+          </dl>
+        ) : null}
       </section>
 
       {invoice.refunds.entries.length > 0 ? (

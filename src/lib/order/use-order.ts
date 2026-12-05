@@ -42,13 +42,14 @@ export function useCancelOrder(orderNumber: string, token?: string) {
   });
 }
 
-/** Proof of a transfer: multipart, one Idempotency-Key per chosen file (a retried upload of the same file replays). */
+/** Proof of a transfer: multipart, one Idempotency-Key per chosen file (a retried upload of the same file replays). `amount` is the decimal string the customer says they transferred (required for orders under the deposit policy). */
 export function useUploadProof(orderNumber: string, token?: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ file, key }: { file: File; key: string }) => {
+    mutationFn: ({ file, key, amount }: { file: File; key: string; amount?: string }) => {
       const body = new FormData();
       body.set("proof", file, file.name);
+      if (amount) body.set("amount", amount);
       return sessionApi().request(SessionEndpoints.paymentProof, { params: { orderNumber }, body, headers: { "Idempotency-Key": key, ...tokenHeaders(token) } });
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: orderKey(orderNumber) }),

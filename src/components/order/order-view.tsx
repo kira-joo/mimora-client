@@ -7,8 +7,9 @@ import { cn } from "@kira-joo/frontend-toolkit-tailwind/server";
 import { Link } from "@/i18n/navigation";
 import { useCurrency, useStore } from "@/components/providers/store-context";
 import { apiMessage, apiStatus, fieldErrors } from "@/lib/api/errors";
-import type { OrderDetail, OrderStatus, PaymentStatus } from "@/lib/api/types";
+import type { OrderDetail, OrderStatus } from "@/lib/api/types";
 import { paymentMethodName } from "@/lib/catalog/assurances";
+import { parseTransferAmount, paymentLabelKey, policyPanelState, policyPayment, type PaymentLabelKey, type PolicyPanelState } from "@/lib/payment/payment-policy";
 import { taxLine, type TaxMode } from "@/lib/checkout/tax-label";
 import { TaxAddedRow, TaxIncludesNote } from "@/components/checkout/tax-rows";
 import { formatDate, formatNumber, formatOrderNumber, formatPhone, formatPrice, localized } from "@/lib/format/numerals";
@@ -21,7 +22,7 @@ import type { Locale } from "@/i18n/routing";
 
 const DATE_ONLY: Intl.DateTimeFormatOptions = { weekday: "short", day: "numeric", month: "long" };
 const STATUS_TONE: Record<OrderStatus, string> = { PLACED: "text-ink", CONFIRMED: "text-ink", PROCESSING: "text-ink", READY_FOR_PICKUP: "text-positive", SHIPPED: "text-ink", IN_TRANSIT: "text-ink", DELIVERED: "text-positive", COLLECTED: "text-positive", CANCELLED: "text-critical" };
-const PAYMENT_TONE: Record<PaymentStatus, string> = { NOT_REQUIRED: "text-ink-secondary", AWAITING_PAYMENT: "text-caution", SUBMITTED: "text-ink", VERIFIED: "text-positive", REJECTED: "text-critical", REFUNDED: "text-ink-secondary" };
+const PAYMENT_TONE: Record<PaymentLabelKey, string> = { NOT_REQUIRED: "text-ink-secondary", AWAITING_PAYMENT: "text-caution", SUBMITTED: "text-ink", PARTIALLY_PAID: "text-caution", VERIFIED: "text-positive", PAID_IN_FULL: "text-positive", REJECTED: "text-critical", REFUNDED: "text-ink-secondary" };
 
 /**
  * The order, as the customer sees it (MDS §6.8, §14) — and, with no email
@@ -62,6 +63,8 @@ export function OrderDetailView({ order, token, justPlaced, taxMode }: { order: 
   const price = (amount: string) => formatPrice(locale, amount, currency);
   const window_ = order.fulfilment.promisedWindow;
   const tax = taxLine(taxMode, order.tax);
+  // Legacy orders keep their stored status word; a stamped order's label is derived honestly (never "Paid" for part of the total).
+  const paymentKey = paymentLabelKey(order.payment);
 
   return (
     <div className="container-sf grid gap-10 py-8 lg:grid-cols-12 lg:gap-12 lg:py-12">
@@ -85,13 +88,13 @@ export function OrderDetailView({ order, token, justPlaced, taxMode }: { order: 
           </div>
           <div className="flex flex-col gap-1">
             <dt className="t-label text-ink-muted">{t("paymentStatus")}</dt>
-            <dd className={cn("font-semibold", PAYMENT_TONE[order.payment.status])}>
+            <dd className={cn("font-semibold", PAYMENT_TONE[paymentKey])}>
               {/* COD needs no payment step: its method name says it all. Otherwise the status, then the method. */}
               {order.payment.status === "NOT_REQUIRED" ? (
                 paymentMethodName(order.payment.method, t)
               ) : (
                 <>
-                  {t(`payment_${order.payment.status}`)} · <span className="font-normal text-ink-secondary">{paymentMethodName(order.payment.method, t)}</span>
+                  {t(`payment_${paymentKey}`)} · <span className="font-normal text-ink-secondary">{paymentMethodName(order.payment.method, t)}</span>
                 </>
               )}
             </dd>
@@ -112,7 +115,7 @@ export function OrderDetailView({ order, token, justPlaced, taxMode }: { order: 
         {justPlaced ? (
           <section className="flex flex-col gap-2">
             <h2 className="t-heading">{t("whatNext")}</h2>
-            <p className="text-ink-secondary">{t("whatNextBody")}</p>
+            <p className="text-ink-secondary">{t(policyPayment(order.payment) ? "whatNextPolicyBody" : "whatNextBody")}</p>
           </section>
         ) : null}
 
@@ -137,7 +140,7 @@ export function OrderDetailView({ order, token, justPlaced, taxMode }: { order: 
 
         {token ? <TrackingLink /> : null}
 
-        <PaymentPanel order={order} token={token} />
+        {policyPayment(order.payment) ? <PolicyPaymentSection order={order} token={token} /> : <PaymentPanel order={order} token={token} />}
 
         {order.timeline?.length ? (
           <section className="flex flex-col gap-3">
@@ -146,7 +149,7 @@ export function OrderDetailView({ order, token, justPlaced, taxMode }: { order: 
               {order.timeline.map((event, index) => (
                 <li key={`${event.type}-${index}`} className="relative">
                   <span className="absolute -start-[1.6rem] top-1.5 size-2.5 rounded-full bg-ink" aria-hidden="true" />
-                  <p className="font-medium">{timelineLabel(event.type, t, td)}</p>
+                  <p className="font-medium">{timelineLabel(event.type, t, td, Boolean(policyPayment(order.payment)))}</p>
                   <p className="text-[0.875rem] text-ink-muted">{formatDate(locale, event.at, timeZone, { day: "numeric", month: "long", hour: "numeric", minute: "2-digit" })}</p>
                 </li>
               ))}
@@ -345,6 +348,206 @@ function PaymentPanel({ order, token }: { order: OrderDetail; token?: string }) 
   );
 }
 
+/**
+ * An order under the deposit policy (`payment.policy`). The server owns every number and every gate; this shows them
+ * honestly: what is required, what staff have VERIFIED (a receipt on its own counts for nothing), what remains, and
+ * when another receipt may be uploaded. The balance is only ever "transferred by InstaPay or Vodafone Cash" — never cash.
+ */
+function PolicyPaymentSection({ order, token }: { order: OrderDetail; token?: string }) {
+  const locale = useLocale() as Locale;
+  const t = useTranslations("common");
+  const currency = useCurrency();
+  const { timeZone } = useStore();
+  const payment = policyPayment(order.payment);
+  const state = policyPanelState(order);
+  if (!payment || !state) return null;
+  const price = (amount: string) => formatPrice(locale, amount, currency);
+  const { destination, instructions, rejectionReason } = payment;
+  const notes = { verifiedConfirmable: t("depositVerifiedConfirmable"), verified: t("depositVerified"), notVerified: t("depositNotVerified", { deposit: price(payment.depositRequired) }) };
+
+  return (
+    <>
+      <section className="flex flex-col gap-4 border border-line-strong bg-surface p-4 lg:p-5" aria-labelledby="payment-summary-title">
+        <h2 id="payment-summary-title" className="t-heading">
+          {t("payment")}
+        </h2>
+        <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 text-[0.9375rem]">
+          <PolicyRow label={t("orderTotalLabel")} value={price(order.total)} />
+          <PolicyRow label={t("depositRequiredLabel")} value={price(payment.depositRequired)} />
+          <PolicyRow label={t("amountReceivedLabel")} value={price(payment.amountReceived)} />
+          {state.showDepositOutstanding ? <PolicyRow label={t("depositOutstandingLabel")} value={price(payment.depositOutstanding)} /> : null}
+          <PolicyRow label={t("remainingBalanceLabel")} value={price(payment.remainingBalance)} strong />
+        </dl>
+        {state.depositNote ? (
+          <p className={cn("flex items-start gap-1.5 text-[0.9375rem] font-medium", payment.depositMet ? "text-positive" : "text-ink")}>
+            {payment.depositMet ? <CheckCircle2 className="mt-0.5 size-4 flex-none" aria-hidden="true" /> : <CircleAlert className="mt-0.5 size-4 flex-none" aria-hidden="true" />}
+            {notes[state.depositNote]}
+          </p>
+        ) : null}
+        {state.showOverpaid ? <p className="text-[0.9375rem] text-ink-secondary">{t("overpaidNote", { amount: price(payment.overpaid) })}</p> : null}
+        {state.showBalanceNote ? <p className="text-[0.9375rem] text-ink-secondary">{t("remainingBalanceNote")}</p> : null}
+      </section>
+
+      {state.underReview ? (
+        <section className="flex flex-col gap-2 border border-line-strong bg-surface p-4" role="status">
+          <h2 className="font-semibold">{t("payment_SUBMITTED")}</h2>
+          <p className="text-[0.9375rem] text-ink-secondary">{t("proofReceivedPolicyBody")}</p>
+        </section>
+      ) : null}
+
+      {state.canUpload && destination ? <PolicyUploadForm key={state.defaultAmount} order={order} token={token} state={state} destination={destination} instructions={instructions} rejectionReason={payment.status === "REJECTED" ? rejectionReason : undefined} /> : null}
+
+      {payment.proofs.length > 0 ? (
+        <section className="flex flex-col gap-3" aria-labelledby="proof-history-title">
+          <h2 id="proof-history-title" className="t-heading">
+            {t("proofHistoryTitle")}
+          </h2>
+          <ul className="flex flex-col divide-y divide-line border-y border-line">
+            {payment.proofs.map((proof, index) => (
+              <li key={`${proof.submittedAt}-${index}`} className="flex flex-col gap-0.5 py-3 text-[0.9375rem]">
+                <p className="flex flex-wrap items-baseline justify-between gap-x-3">
+                  <span className={cn("font-semibold", proof.status === "VERIFIED" ? "text-positive" : proof.status === "REJECTED" ? "text-critical" : "text-ink")}>{t(`proofStatus_${proof.status}`)}</span>
+                  <span className="text-[0.8125rem] text-ink-muted">{formatDate(locale, proof.submittedAt, timeZone, { day: "numeric", month: "long", hour: "numeric", minute: "2-digit" })}</span>
+                </p>
+                {proof.amountClaimed ? <p className="text-ink-secondary">{t("proofClaimed", { amount: price(proof.amountClaimed) })}</p> : null}
+                {proof.status === "VERIFIED" && proof.amountVerified ? <p className="font-medium">{t("proofVerifiedAmount", { amount: price(proof.amountVerified) })}</p> : null}
+                {proof.status === "REJECTED" && proof.rejectionReason ? (
+                  <p dir="auto" className="text-critical">
+                    {t("proofRejectedWhy", { reason: proof.rejectionReason })}
+                  </p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </>
+  );
+}
+
+function PolicyRow({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <>
+      <dt className="text-ink-secondary">{label}</dt>
+      <dd className={cn("tabular text-end", strong ? "font-semibold text-ink" : "font-medium")}>
+        <bdi dir="ltr">{value}</bdi>
+      </dd>
+    </>
+  );
+}
+
+/** Pay the snapshotted destination, say how much, then upload the receipt. The amount is checked here only for shape (> 0, 2 dp); the server decides the rest and its `amount` error shows on the field. */
+function PolicyUploadForm({ order, token, state, destination, instructions, rejectionReason }: { order: OrderDetail; token?: string; state: PolicyPanelState; destination: NonNullable<OrderDetail["payment"]["destination"]>; instructions?: OrderDetail["payment"]["instructions"]; rejectionReason?: string }) {
+  const locale = useLocale() as Locale;
+  const t = useTranslations("common");
+  const upload = useUploadProof(order.orderNumber, token);
+  const input = useRef<HTMLInputElement>(null);
+  const amountInput = useRef<HTMLInputElement>(null);
+  const [amount, setAmount] = useState(state.defaultAmount);
+  const [localError, setLocalError] = useState(false);
+  const serverErrors = upload.isError ? fieldErrors(upload.error) : {};
+  const amountError = localError ? t("transferAmountInvalid") : serverErrors.amount;
+  const uploadError = upload.isError ? serverErrors.proof ?? (serverErrors.amount ? null : apiMessage(upload.error) ?? t("uploadFailed")) : null;
+
+  function chooseFile() {
+    if (parseTransferAmount(amount) === null) {
+      setLocalError(true);
+      amountInput.current?.focus();
+      return;
+    }
+    setLocalError(false);
+    input.current?.click();
+  }
+
+  return (
+    <section className="flex flex-col gap-4 border border-line-strong bg-surface p-4 lg:p-5">
+      <h2 className="t-heading">{order.payment.status === "REJECTED" ? t("proofRejectedTitle") : state.payingBalance ? t("payRemainingTitle") : t("completePayment")}</h2>
+      {rejectionReason ? (
+        <p dir="auto" className="flex items-start gap-1.5 text-[0.9375rem] font-medium text-critical" role="alert">
+          <CircleAlert className="mt-0.5 size-4 flex-none" aria-hidden="true" />
+          {t("proofRejectedReason", { reason: rejectionReason })}
+        </p>
+      ) : null}
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-[0.9375rem]">
+        {destination.accountName ? (
+          <>
+            <dt className="text-ink-secondary">{t("payTo")}</dt>
+            <dd className="font-medium">{destination.accountName}</dd>
+          </>
+        ) : null}
+        {destination.number || destination.handle ? (
+          <>
+            <dt className="text-ink-secondary">{t("payToNumber")}</dt>
+            <dd>
+              <bdi dir="ltr" className="code text-[0.9375rem] font-medium">
+                {destination.number ?? destination.handle}
+              </bdi>
+            </dd>
+          </>
+        ) : null}
+      </dl>
+      {instructions ? <p className="text-[0.9375rem] text-ink-secondary">{localized(instructions, locale)}</p> : null}
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="transfer-amount" className="text-[0.9375rem] font-medium">
+          {t("transferAmountLabel")}
+        </label>
+        <input
+          ref={amountInput}
+          id="transfer-amount"
+          name="amount"
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          dir="ltr"
+          value={amount}
+          onChange={(event) => (setAmount(event.target.value), setLocalError(false))}
+          aria-invalid={amountError ? true : undefined}
+          aria-describedby={amountError ? "transfer-amount-error" : "transfer-amount-hint"}
+          className="field tabular max-w-48"
+        />
+        {amountError ? (
+          <p id="transfer-amount-error" className="flex items-start gap-1.5 text-[0.875rem] font-medium text-critical" role="alert">
+            <CircleAlert className="mt-0.5 size-4 flex-none" aria-hidden="true" />
+            {amountError}
+          </p>
+        ) : (
+          <p id="transfer-amount-hint" className="text-[0.8125rem] text-ink-muted">
+            {t("transferAmountHint")}
+          </p>
+        )}
+      </div>
+      <input
+        ref={input}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/heic"
+        className="sr-only"
+        aria-label={t("uploadReceipt")}
+        tabIndex={-1}
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          const parsed = parseTransferAmount(amount);
+          event.target.value = "";
+          if (!file) return;
+          if (parsed === null) return setLocalError(true);
+          // A fresh key per chosen file; the backend also keys proof idempotency on the file's own hash.
+          upload.mutate({ file, key: newIdempotencyKey(), amount: parsed });
+        }}
+      />
+      <button type="button" className="btn btn-primary self-start" disabled={upload.isPending} onClick={chooseFile}>
+        <Upload className="size-4" aria-hidden="true" />
+        {upload.isPending ? t("uploading") : order.payment.status === "REJECTED" ? t("uploadNewReceipt") : t("uploadReceipt")}
+      </button>
+      <p className="text-[0.8125rem] text-ink-muted">{t("receiptRules")}</p>
+      {uploadError ? (
+        <p className="flex items-start gap-1.5 text-[0.875rem] font-medium text-critical" role="alert">
+          <CircleAlert className="mt-0.5 size-4 flex-none" aria-hidden="true" />
+          {uploadError}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
 /** Cancellation within the configured window (MDS §14) — offered only when the server says it is possible, and confirmed. */
 function CancelPanel({ order, token }: { order: OrderDetail; token?: string }) {
   const t = useTranslations("common");
@@ -383,7 +586,9 @@ type Common = ReturnType<typeof useTranslations<"common">>;
 type Docs = ReturnType<typeof useTranslations<"common.orderDocs">>;
 
 /** Event names come from the backend vocabulary; a name this app has no words for is shown as-is rather than hidden. */
-function timelineLabel(type: string, t: Common, td: Docs): string {
+function timelineLabel(type: string, t: Common, td: Docs, policyOrder = false): string {
+  // Under the deposit policy a verified payment may be only part of the total, so "Payment confirmed" would overstate it.
+  if (policyOrder && type === "PAYMENT_VERIFIED") return t("timeline_PAYMENT_VERIFIED_POLICY");
   const docsKey = `timeline_${type}` as Parameters<Docs>[0];
   if (td.has(docsKey)) return td(docsKey);
   const key = `timeline_${type}` as Parameters<Common>[0];

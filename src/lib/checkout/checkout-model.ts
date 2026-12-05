@@ -1,3 +1,4 @@
+import { acceptedPaymentMethods } from "@/lib/payment/payment-policy";
 import type { Address, DeliveryAddress, DeliveryZone, FulfilmentSettings, PaymentMethodView, PickupLocation } from "@/lib/api/types";
 
 /*
@@ -71,13 +72,21 @@ export function sortedMethods(methods: PaymentMethodView[]): PaymentMethodView[]
 }
 
 /**
+ * What checkout offers: the merchant's order, but only methods a NEW order may use (InstaPay, Vodafone Cash). COD is
+ * dropped even if the API returned it — the server refuses it too; this keeps it from ever being shown.
+ */
+export function checkoutMethods(methods: PaymentMethodView[]): PaymentMethodView[] {
+  return sortedMethods(acceptedPaymentMethods(methods));
+}
+
+/**
  * Whether the store can take an order at all right now: some fulfilment mode,
  * some payment method, and a published terms page to accept (D-13). The same
  * three conditions the checkout page stops on — one function, so the cart's
  * Checkout button and the checkout screen can never disagree about it.
  */
 export function canTakeOrders(config: { settings: FulfilmentSettings | null; pickupLocations: PickupLocation[]; paymentMethods: PaymentMethodView[]; termsPublished: boolean }): boolean {
-  return availableModes(config.settings, config.pickupLocations).length > 0 && config.paymentMethods.length > 0 && config.termsPublished;
+  return availableModes(config.settings, config.pickupLocations).length > 0 && checkoutMethods(config.paymentMethods).length > 0 && config.termsPublished;
 }
 
 type SavedAddress = Pick<Address, "recipientName" | "phone" | "addressLine1" | "addressLine2" | "city" | "governorate" | "postalCode">;

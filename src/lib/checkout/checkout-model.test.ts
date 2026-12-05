@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FulfilmentSettings } from "@/lib/api/types";
-import { addressToDraft, availableModes, canTakeOrders, fulfilmentDraft, matchesSaved, missingFields, type CheckoutDraft } from "./checkout-model";
+import { addressToDraft, availableModes, canTakeOrders, checkoutMethods, fulfilmentDraft, matchesSaved, missingFields, type CheckoutDraft } from "./checkout-model";
 
 const settings = (deliveryEnabled: boolean, pickupEnabled: boolean) => ({ deliveryEnabled, pickupEnabled }) as FulfilmentSettings;
 const pickup = [{ _id: "p1", name: { ar: "", en: "" }, address: { ar: "", en: "" }, order: 0 }];
@@ -54,7 +54,7 @@ describe("the fulfilment draft", () => {
 });
 
 describe("whether the store can take an order at all (the cart's Checkout button, and checkout itself)", () => {
-  const methods = [{ method: "COD", order: 0, requiresProof: false }];
+  const methods = [{ method: "INSTAPAY", order: 0, requiresProof: true }];
   const ok = { settings: settings(true, false), pickupLocations: pickup, paymentMethods: methods, termsPublished: true };
 
   it("can when a mode, a payment method and published terms all exist", () => {
@@ -65,8 +65,21 @@ describe("whether the store can take an order at all (the cart's Checkout button
     expect(canTakeOrders({ ...ok, settings: settings(false, false) })).toBe(false);
     expect(canTakeOrders({ ...ok, settings: settings(false, true), pickupLocations: [] })).toBe(false);
     expect(canTakeOrders({ ...ok, paymentMethods: [] })).toBe(false);
+    // COD alone is not a way to pay for a new order, even if the API lists it.
+    expect(canTakeOrders({ ...ok, paymentMethods: [{ method: "COD", order: 0, requiresProof: false }] })).toBe(false);
     expect(canTakeOrders({ ...ok, termsPublished: false })).toBe(false);
     expect(canTakeOrders({ ...ok, settings: null })).toBe(false);
+  });
+});
+
+describe("checkoutMethods", () => {
+  it("offers InstaPay and Vodafone Cash in the merchant's order and never COD", () => {
+    const listed = [
+      { method: "COD", order: 0, requiresProof: false },
+      { method: "VODAFONE_CASH", order: 2, requiresProof: true },
+      { method: "INSTAPAY", order: 1, requiresProof: true },
+    ];
+    expect(checkoutMethods(listed).map((m) => m.method)).toEqual(["INSTAPAY", "VODAFONE_CASH"]);
   });
 });
 

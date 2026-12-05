@@ -148,3 +148,24 @@ it.each(["en", "ar"] as const)("shows two gift boxes and the unit fee in %s", (l
   renderInvoice({ ...base, giftWrap: "100", giftWrapBreakdown: { quantity: 2, unitFee: "50" }, total: "1005" }, locale);
   expect(screen.getByText(/2 × .*50/)).toBeInTheDocument();
 });
+
+describe("InvoiceSheet — deposit policy", () => {
+  const stamped: Invoice = { ...base, payment: { method: "INSTAPAY", status: "PARTIALLY_PAID", policy: "DEPOSIT_50_V1", depositRequired: "65", amountReceived: "65", remainingBalance: "59.7" } };
+
+  it("adds deposit required, amount received and remaining balance for a stamped order", () => {
+    renderInvoice(stamped, "en");
+    for (const label of [enMessages.depositRequiredLabel, enMessages.amountReceivedLabel, enMessages.remainingBalanceLabel]) expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.getByText(/Partially paid/)).toBeInTheDocument();
+  });
+
+  it("words the same rows in Arabic", () => {
+    renderInvoice(stamped, "ar");
+    for (const label of ["العربون المطلوب", "المبلغ المستلم", "المبلغ المتبقي", "مدفوع جزئيًا"]) expect(document.body.textContent).toContain(label);
+  });
+
+  it("leaves a legacy invoice without any of those rows", () => {
+    renderInvoice(base, "en");
+    expect(screen.queryByText(enMessages.depositRequiredLabel)).not.toBeInTheDocument();
+    expect(screen.queryByText(enMessages.remainingBalanceLabel)).not.toBeInTheDocument();
+  });
+});

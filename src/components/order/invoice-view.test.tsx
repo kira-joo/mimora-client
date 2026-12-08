@@ -230,3 +230,25 @@ describe("InvoiceSheet — product thumbnails", () => {
     expect(screen.getByText("Rose box")).toBeInTheDocument();
   });
 });
+
+describe("InvoiceSheet — item notes", () => {
+  it.each(["en", "ar"] as const)("shows an item's note under its name in %s, as dir=auto text", (locale) => {
+    const note = "بدون شريطة — no ribbon, please call first";
+    renderInvoice({ ...base, lines: [{ ...base.lines[0]!, note }] }, locale);
+    const el = screen.getByTestId("invoice-line-note");
+    expect(el).toHaveTextContent(note);
+    expect(el).toHaveAttribute("dir", "auto");
+    expect(el.closest("td")).toContainElement(screen.getByText("Shirt"));
+  });
+
+  it("renders nothing for a line without a note", () => {
+    renderInvoice(base, "en");
+    expect(screen.queryByTestId("invoice-line-note")).not.toBeInTheDocument();
+  });
+
+  it("shows the edited totals: a removed discount and a gift wrap line", () => {
+    renderInvoice({ ...base, discount: "0", promotionCode: undefined, giftWrap: "100", giftWrapBreakdown: { quantity: 2, unitFee: "50" }, total: "244.7" }, "en");
+    expect(screen.queryByText(/^Discount/, { selector: "dt" })).not.toBeInTheDocument();
+    expect(document.body.textContent).toMatch(/2 × .*50/);
+  });
+});

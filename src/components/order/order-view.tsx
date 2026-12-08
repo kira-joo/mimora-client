@@ -9,11 +9,12 @@ import { useCurrency, useStore } from "@/components/providers/store-context";
 import { apiMessage, apiStatus, fieldErrors } from "@/lib/api/errors";
 import type { OrderDetail, OrderStatus } from "@/lib/api/types";
 import { paymentMethodName } from "@/lib/catalog/assurances";
-import { parseTransferAmount, paymentLabelKey, policyPanelState, policyPayment, type PaymentLabelKey, type PolicyPanelState } from "@/lib/payment/payment-policy";
+import { isPositiveAmount, parseTransferAmount, paymentLabelKey, policyPanelState, policyPayment, type PaymentLabelKey, type PolicyPanelState } from "@/lib/payment/payment-policy";
 import { taxLine, type TaxMode } from "@/lib/checkout/tax-label";
 import { TaxAddedRow, TaxIncludesNote } from "@/components/checkout/tax-rows";
 import { formatDate, formatNumber, formatOrderNumber, formatPhone, formatPrice, localized } from "@/lib/format/numerals";
 import { isCompletedStatus, progressSteps } from "@/lib/order/order-progress";
+import { OrderLineThumb } from "@/components/order/order-line-thumb";
 import { ShipmentTracking } from "@/components/order/shipment-tracking";
 import { newIdempotencyKey, useCancelOrder, useOrder, useUploadProof } from "@/lib/order/use-order";
 import { useGuestOrderToken } from "@/lib/order/guest-order-token";
@@ -131,6 +132,16 @@ export function OrderDetailView({ order, token, justPlaced, taxMode }: { order: 
           </section>
         ) : null}
 
+        {order.giftMessage ? (
+          <section className="flex flex-col gap-1.5">
+            <h2 className="t-heading">{td("giftMessage")}</h2>
+            {/* Plain text in the customer's own words: never markup, direction follows the text, long lines wrap. */}
+            <p dir="auto" className="whitespace-pre-line break-words text-ink-secondary">
+              {order.giftMessage}
+            </p>
+          </section>
+        ) : null}
+
         {order.invoiceNumber ? (
           <Link href={`/orders/${order.orderNumber}/invoice${token ? `#t=${encodeURIComponent(token)}` : ""}`} className="btn btn-secondary self-start">
             <FileText className="size-4" aria-hidden="true" />
@@ -165,13 +176,19 @@ export function OrderDetailView({ order, token, justPlaced, taxMode }: { order: 
           <h2 className="t-heading">{t("orderSummary")}</h2>
           <ul className="flex flex-col gap-3">
             {order.lines.map((line) => (
-              <li key={line.lineNumber} className="flex items-start justify-between gap-3 text-[0.9375rem]">
-                <span className="min-w-0">
-                  <span className="font-medium">{line.productName}</span>
+              <li key={line.lineNumber} className="flex items-start gap-3 text-[0.9375rem]">
+                <OrderLineThumb imageUrl={line.imageUrl} />
+                <span className="min-w-0 flex-1">
+                  <span dir="auto" className="block break-words font-medium">{line.productName}</span>
                   {line.variantDescription ? <span className="block text-[0.8125rem] text-ink-secondary">{line.variantDescription}</span> : null}
                   <span className="block text-[0.8125rem] text-ink-muted">
                     {formatNumber(locale, line.quantity)} × {price(line.unitPrice)}
                   </span>
+                  {line.note ? (
+                    <span dir="auto" className="mt-1 block whitespace-pre-line break-words text-[0.8125rem] text-ink-secondary" data-testid="order-line-note">
+                      {line.note}
+                    </span>
+                  ) : null}
                 </span>
                 <span className="tabular flex-none">{price(line.lineTotal)}</span>
               </li>
@@ -179,8 +196,8 @@ export function OrderDetailView({ order, token, justPlaced, taxMode }: { order: 
           </ul>
           <dl className="flex flex-col gap-2 border-t border-line pt-4 text-[0.9375rem]">
             <Row label={t("subtotal")} value={price(order.subtotal)} />
-            {order.discount !== "0" ? <Row label={t("discount")} value={`−${price(order.discount)}`} /> : null}
-            <Row label={t("delivery")} value={order.fulfilment.fee === "0" ? t("free") : price(order.fulfilment.fee)} />
+            {isPositiveAmount(order.discount) ? <Row label={t("discount")} value={`−${price(order.discount)}`} /> : null}
+            <Row label={t("delivery")} value={!isPositiveAmount(order.fulfilment.fee) ? t("free") : price(order.fulfilment.fee)} />
             {order.giftWrap ? (
               <div className="flex justify-between gap-2">
                 <dt>
@@ -223,6 +240,14 @@ export function OrderDetailView({ order, token, justPlaced, taxMode }: { order: 
               </p>
             ) : null}
           </div>
+          {order.fulfilment.deliveryInstructions ? (
+            <div className="flex flex-col gap-1 border-t border-line pt-4 text-[0.9375rem]">
+              <h3 className="t-label text-ink-muted">{td("deliveryInstructions")}</h3>
+              <p dir="auto" className="whitespace-pre-line break-words text-ink-secondary">
+                {order.fulfilment.deliveryInstructions}
+              </p>
+            </div>
+          ) : null}
         </div>
       </aside>
     </div>

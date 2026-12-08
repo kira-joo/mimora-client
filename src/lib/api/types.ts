@@ -428,7 +428,7 @@ export interface OrderDetail {
   status: OrderStatus;
   paymentStatus: PaymentStatus;
   /** `orderLineId` names a line in a return; `productId` names the product in a review (B-14). */
-  lines: Array<{ lineNumber: number; orderLineId: string; productId: string | null; variantId: string; sku: string; productName: string; variantDescription: string; quantity: number; unitPrice: Money; lineTotal: Money }>;
+  lines: Array<{ lineNumber: number; orderLineId: string; productId: string | null; variantId: string; sku: string; productName: string; variantDescription: string; quantity: number; unitPrice: Money; lineTotal: Money; /** Staff's note on this item (set in the order editor); absent when none. */ note?: string; /** The product picture; absent for an older order or a product without one. */ imageUrl?: string }>;
   subtotal: Money;
   discount: Money;
   tax: Money;
@@ -443,7 +443,11 @@ export interface OrderDetail {
     promisedWindow?: { from: string; to: string };
     addressSnapshot?: DeliveryAddress;
     pickupLocationSnapshot?: { name: string; address: string; phone?: string };
+    /** Delivery instructions for the courier, when the order has any (set or edited by staff). */
+    deliveryInstructions?: string;
   };
+  /** The gift message to go with the order, when there is one. Plain text. */
+  giftMessage?: string;
   /** The destination and instructions are the order's SNAPSHOT — what the customer agreed to pay, not today's settings. */
   payment: { method: string; status: PaymentStatus; rejectionReason?: string; destination?: { accountName?: string; number?: string; handle?: string }; instructions?: Localized } & (NoPolicy | PolicyPaymentFields);
   canCancel: boolean;
@@ -485,6 +489,8 @@ export interface Invoice {
     lineTotal: Money;
     /** The product image as it was at placement; absent for an older order or a product without one (the invoice shows a placeholder). */
     imageUrl?: string;
+    /** Staff's note on this item, when there is one. */
+    note?: string;
   }>;
   subtotal: Money;
   discount: Money;

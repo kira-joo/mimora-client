@@ -219,6 +219,11 @@ export function InvoiceSheet({ invoice }: { invoice: Invoice }) {
                     <div className="min-w-0">
                       <span className="font-medium">{line.productName}</span>
                       {line.variantDescription ? <span className="block text-[0.8125rem] text-black/70">{line.variantDescription}</span> : null}
+                      {line.note ? (
+                        <span dir="auto" className="block whitespace-pre-line break-words text-[0.8125rem] text-black/70" data-testid="invoice-line-note">
+                          {line.note}
+                        </span>
+                      ) : null}
                     </div>
                   </div>
                 </td>

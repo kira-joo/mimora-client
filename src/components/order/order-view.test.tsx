@@ -297,6 +297,129 @@ describe("OrderView — transfer policy (stamped) vs legacy", () => {
   });
 });
 
+describe("OrderView — an order edited by staff", () => {
+  const LONG_AR = "اكتبوا على البطاقة: كل سنة وأنتِ طيبة يا ماما — with love from Youssef & Mona، ".repeat(6).trim();
+  const edited: OrderDetail = {
+    ...base,
+    lines: [
+      base.lines[0]!,
+      { lineNumber: 2, orderLineId: "l2", productId: "p2", variantId: "v2", sku: "BOX-2", productName: "صندوق ورد", variantDescription: "أحمر", quantity: 2, unitPrice: "300", lineTotal: "600", note: "بدون شريطة — no ribbon please", imageUrl: "https://img.example/box.png" },
+    ],
+    subtotal: "640",
+    discount: "0",
+    giftWrap: { fee: "100", quantity: 2, unitFee: "50" },
+    total: "770",
+    giftMessage: LONG_AR,
+    fulfilment: { ...base.fulfilment, deliveryInstructions: "الدور الثالث، اتصل قبل الوصول (call first) " + "x".repeat(60) },
+    timeline: [
+      { type: "ORDER_PLACED", at: "2026-03-01T10:00:00.000Z" },
+      { type: "ORDER_EDITED", at: "2026-03-01T12:00:00.000Z" },
+    ],
+  };
+  const lineItem = (name: string) => screen.getByText(name).closest("li")!;
+
+  it.each(["en", "ar"] as const)("renders the edited lines, image, note, gift message, instructions, totals and timeline in %s", (locale) => {
+    const messages = locale === "ar" ? arMessages : enMessages;
+    renderOrder(edited, locale);
+    const added = within(lineItem("صندوق ورد"));
+    expect(added.getByTestId("order-line-thumb").querySelector("img")).toHaveAttribute("src", "https://img.example/box.png");
+    expect(added.getByTestId("order-line-note")).toHaveTextContent("بدون شريطة — no ribbon please");
+    expect(added.getByTestId("order-line-note")).toHaveAttribute("dir", "auto");
+    // A line without a picture keeps the same box, with a placeholder.
+    expect(within(lineItem("Shirt")).getByTestId("order-line-thumb-placeholder")).toBeInTheDocument();
+    expect(within(lineItem("Shirt")).queryByTestId("order-line-note")).not.toBeInTheDocument();
+
+    const gift = screen.getByRole("heading", { name: messages.orderDocs.giftMessage }).parentElement!;
+    expect(within(gift).getByText(LONG_AR)).toHaveAttribute("dir", "auto");
+    expect(within(gift).getByText(LONG_AR).className).toMatch(/break-words/);
+    const instructions = screen.getByRole("heading", { name: messages.orderDocs.deliveryInstructions }).parentElement!;
+    expect(instructions).toHaveTextContent("call first");
+    expect(within(instructions).getByText(/call first/)).toHaveAttribute("dir", "auto");
+
+    // The totals are exactly what the server returned: no discount row, a gift wrap row, the delivery fee, the total.
+    expect(screen.queryByText(messages.discount)).not.toBeInTheDocument();
+    expect(screen.getByText(messages.giftWrapRow, { exact: false })).toBeInTheDocument();
+    const total = screen.getByText(messages.total).nextElementSibling!;
+    expect(total.textContent?.replace(/\s/g, " ")).toBe(formatPrice(locale, "770", "EGP").replace(/\s/g, " "));
+
+    expect(screen.getByText(messages.timeline_ORDER_EDITED)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/\[missing/);
+  });
+
+  it("words the ORDER_EDITED timeline event for the customer in both languages", () => {
+    const en = renderOrder(edited, "en");
+    expect(screen.getByText("Order updated by the store")).toBeInTheDocument();
+    en.unmount();
+    renderOrder(edited, "ar");
+    expect(screen.getByText("تم تحديث الطلب من المتجر")).toBeInTheDocument();
+  });
+
+  it("shows a discount that appears, and drops it when it disappears", () => {
+    const withDiscount = renderOrder({ ...base, discount: "10", total: "60" });
+    expect(screen.getByText(enMessages.discount).nextElementSibling).toHaveTextContent(money("10"));
+    withDiscount.unmount();
+    renderOrder({ ...base, discount: "0.00" });
+    expect(screen.queryByText(enMessages.discount)).not.toBeInTheDocument();
+  });
+
+  it("shows the delivery as free for a fee of 0 (also written 0.00), and the fee when there is one", () => {
+    const free = renderOrder({ ...base, fulfilment: { ...base.fulfilment, fee: "0.00" }, total: "40" });
+    expect(screen.getByText(enMessages.delivery).nextElementSibling).toHaveTextContent(enMessages.free);
+    free.unmount();
+    renderOrder(base);
+    expect(screen.getByText(enMessages.delivery).nextElementSibling).toHaveTextContent(money("30"));
+  });
+
+  it("shows no gift wrap row when the edit removed it", () => {
+    renderOrder(base);
+    expect(screen.queryByText(enMessages.giftWrapRow, { exact: false })).not.toBeInTheDocument();
+  });
+
+  it("renders nothing for the new fields when they are absent", () => {
+    const { container } = renderOrder(base);
+    expect(screen.queryByText(enMessages.orderDocs.giftMessage)).not.toBeInTheDocument();
+    expect(screen.queryByText(enMessages.orderDocs.deliveryInstructions)).not.toBeInTheDocument();
+    expect(screen.queryByTestId("order-line-note")).not.toBeInTheDocument();
+    expect(container.querySelector("[data-testid='order-line-thumb'] img")).toBeNull();
+    expect(screen.getByTestId("order-line-thumb-placeholder")).toBeInTheDocument();
+  });
+
+  describe("payment after an edit", () => {
+    const stamped = (total: string, payment: Record<string, unknown>): OrderDetail => ({
+      ...base,
+      status: "CONFIRMED",
+      total,
+      paymentStatus: payment.status as OrderDetail["paymentStatus"],
+      payment: { method: "INSTAPAY", destination: { accountName: "Mimora", handle: "mimora@instapay" }, policy: POLICY, proofs: [], overpaid: "0", ...payment } as unknown as OrderDetail["payment"],
+    });
+    const rows = () => within(screen.getByRole("heading", { name: enMessages.payment }).closest("section")!);
+
+    it("grows the order to 1200 with 500 received: 700 remains, no deposit wording, and another receipt can be uploaded", () => {
+      renderOrder(stamped("1200", { status: "PARTIALLY_PAID", amountReceived: "500", remainingBalance: "700", proofs: [{ submittedAt: "2026-03-01T11:00:00.000Z", status: "VERIFIED", amountVerified: "500" }] }));
+      expect(rows().getByText(enMessages.orderTotalLabel).nextElementSibling).toHaveTextContent(money("1200"));
+      expect(rows().getByText(enMessages.amountReceivedLabel).nextElementSibling).toHaveTextContent(money("500"));
+      expect(rows().getByText(enMessages.remainingBalanceLabel).nextElementSibling).toHaveTextContent(money("700"));
+      expect(rows().getByText(enMessages.paymentStatusRowLabel).nextElementSibling).toHaveTextContent("Partially paid");
+      expect(screen.getByLabelText(enMessages.transferAmountLabel)).toHaveValue("700");
+      expect(screen.getByRole("button", { name: enMessages.uploadReceipt })).toBeInTheDocument();
+      expect(document.body.textContent).not.toMatch(/deposit|العربون/i);
+    });
+
+    it("an edit that shrinks the order below what was received shows the overpayment", () => {
+      renderOrder(stamped("400", { status: "VERIFIED", amountReceived: "500", remainingBalance: "0", overpaid: "100" }));
+      expect(rows().getByText(enMessages.remainingBalanceLabel).nextElementSibling).toHaveTextContent(money("0"));
+      expect(screen.getByText(/more than your order total/)).toBeInTheDocument();
+      expect(screen.queryByLabelText(enMessages.transferAmountLabel)).not.toBeInTheDocument();
+    });
+
+    it("an edit that lands exactly on what was received is paid in full, with no upload", () => {
+      renderOrder(stamped("500", { status: "VERIFIED", amountReceived: "500", remainingBalance: "0" }));
+      expect(rows().getByText(enMessages.paymentStatusRowLabel).nextElementSibling).toHaveTextContent(enMessages.payment_PAID_IN_FULL);
+      expect(screen.queryByLabelText(enMessages.transferAmountLabel)).not.toBeInTheDocument();
+    });
+  });
+});
+
 describe("OrderView — what happens next", () => {
   it("tells a stamped order to upload a receipt; a legacy order keeps its message", () => {
     const { unmount } = render(

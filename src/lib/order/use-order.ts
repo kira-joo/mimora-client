@@ -23,14 +23,13 @@ export function useOrder(orderNumber: string, token?: string | null) {
   });
 }
 
-/** The order's invoice — same access rule as the order: the owner's session, or the guest's token. Not polled: an invoice does not change. */
+/** The order's invoice — same access rule as the order: the owner's session, or the guest's token. Not polled, and never served stale on a revisit: staff may edit the order, which changes the invoice's lines and totals. */
 export function useInvoice(orderNumber: string, token?: string | null) {
   return useQuery({
     queryKey: ["invoice", orderNumber] as const,
     enabled: token !== null,
     queryFn: () => sessionApi().request(SessionEndpoints.orderInvoice, { params: { orderNumber }, headers: tokenHeaders(token) }),
     retry: false,
-    staleTime: 60_000,
   });
 }
 

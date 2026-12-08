@@ -366,11 +366,6 @@ export interface Quote {
   fulfilment: { mode: "DELIVERY" | "PICKUP"; fee: Money; zone?: string; dispatchBy: string; promisedWindow: { from: string; to: string } } | null;
   shippingPending: boolean;
   hasUnavailableLines: boolean;
-  /**
-   * The deposit the server requires to confirm this order (payment policy DEPOSIT_50_V1). Server-computed, never derived
-   * here. `null` while the total is not final (shipping pending); absent from a backend that predates the policy.
-   */
-  depositRequired?: Money | null;
 }
 
 /** `SHIPPED` is "dispatched"; `IN_TRANSIT` is an optional step after it; `COLLECTED` ends a pickup (an older pickup may still end as `DELIVERED`). */
@@ -387,15 +382,16 @@ export interface PaymentProofView {
   rejectionReason?: string;
 }
 
-/** Stamped onto an order's payment at placement under the deposit policy; absent on legacy orders (the client branches on `policy`). */
+/**
+ * Stamped onto an order's payment at placement under the transfer-payment policy; absent on legacy orders (the client
+ * branches on `policy`). `amountReceived` is what staff VERIFIED (a pending receipt counts for nothing yet),
+ * `remainingBalance` is informational, and staff confirm the order at their discretion.
+ */
 export interface PolicyPaymentFields {
   policy: string;
-  depositRequired: Money;
   amountReceived: Money;
-  depositOutstanding: Money;
   remainingBalance: Money;
   overpaid: Money;
-  depositMet: boolean;
   proofs: PaymentProofView[];
 }
 type NoPolicy = { [K in keyof PolicyPaymentFields]?: undefined };
@@ -410,8 +406,6 @@ export interface PlacedOrder {
   total: Money;
   status: OrderStatus;
   paymentStatus: PaymentStatus;
-  /** Present for orders placed under the deposit policy. */
-  depositRequired?: Money;
   promisedWindow?: { from: string; to: string };
   /** Guest orders only: the tracking credential, shown once (as a link). */
   accessToken?: string;
@@ -480,7 +474,18 @@ export interface Invoice {
     address?: DeliveryAddress;
     pickupLocation?: { name: string; address: string; phone?: string };
   };
-  lines: Array<{ lineNumber: number; sku: string; productName: string; variantDescription: string; quantity: number; unitPrice: Money; discount: Money; lineTotal: Money }>;
+  lines: Array<{
+    lineNumber: number;
+    sku: string;
+    productName: string;
+    variantDescription: string;
+    quantity: number;
+    unitPrice: Money;
+    discount: Money;
+    lineTotal: Money;
+    /** The product image as it was at placement; absent for an older order or a product without one (the invoice shows a placeholder). */
+    imageUrl?: string;
+  }>;
   subtotal: Money;
   discount: Money;
   promotionCode?: string;
@@ -491,7 +496,7 @@ export interface Invoice {
   /** `ADDED`: `amount` sits on top of the subtotal. `INCLUDED`: `amount` is already inside the total. The mode in force at placement. */
   tax: { mode: "INCLUDED" | "ADDED"; rate: number; amount: Money };
   total: Money;
-  payment: { method: string; status: PaymentStatus } & (NoPolicy | Pick<PolicyPaymentFields, "policy" | "depositRequired" | "amountReceived" | "remainingBalance">);
+  payment: { method: string; status: PaymentStatus } & (NoPolicy | Pick<PolicyPaymentFields, "policy" | "amountReceived" | "remainingBalance">);
   refunds: { total: Money; entries: Array<{ kind: "PAYMENT" | "RETURN"; amount: Money; at?: string; reference?: string; returnNumber?: string }> };
 }
 

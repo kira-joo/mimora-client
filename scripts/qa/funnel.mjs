@@ -7,8 +7,8 @@
 //   FIXTURE_MANIFEST=<file>   the seeder's manifest; when present the store's configuration is ASSERTED
 //                             (guest checkout on/off, payment methods) instead of merely observed.
 //
-// Payment policy (deposit): a NEW order accepts only INSTAPAY and VODAFONE_CASH, each with a receipt, and is confirmed only
-// after staff verify at least the deposit. COD is never offered — even if a fixture still lists it, the storefront hides it
+// Payment policy: a NEW order accepts only INSTAPAY and VODAFONE_CASH, each with a receipt; staff may confirm it once any
+// amount has been verified (no deposit threshold). COD is never offered — even if a fixture still lists it, the storefront hides it
 // and the server refuses it; both are asserted here. Every order this funnel places is therefore a transfer order.
 //   BACKEND_URL, OWNER_EMAIL, OWNER_PASSWORD   staff access, for the post-delivery journeys (the
 //                             store has to ship and deliver an order before it can be returned or reviewed).
@@ -209,14 +209,14 @@ async function paymentJourney(orderUrl, ctxOverride) {
   check(J, (await page.getByText("Complete your payment").count()) === 1, "a transfer order asks for payment");
   const destination = (await page.locator("section dl").last().textContent())?.replace(/\s+/g, " ").trim() ?? "";
   check(J, destination.length > 5, `the snapshotted destination is shown: "${destination.slice(0, 80)}"`);
-  // The deposit policy: what is required, what has been received, what remains — and a deposit the customer can see.
+  // The transfer policy: the order total, what has been received (verified), what remains — and no deposit wording anywhere.
   const summary = (await page.locator("main").innerText()).replace(/\s+/g, " ");
-  check(J, ["Order total", "Deposit required", "Amount received", "Remaining balance"].every((label) => summary.includes(label)), "the order page shows total, deposit required, amount received and remaining balance");
+  check(J, ["Order total", "Amount received", "Remaining balance", "Payment status"].every((label) => summary.includes(label)) && !/deposit/i.test(summary), "the order page shows total, amount received, remaining balance and payment status, and no deposit");
   check(J, !/cash on delivery|pay on delivery/i.test(summary), "the order page never offers cash or pay-on-delivery");
   // ── 5. Receipt upload (the amount transferred travels with the file) ──
   const amountField = page.locator("#transfer-amount");
   const prefilled = await amountField.inputValue().catch(() => "");
-  check("payment proof", Number(prefilled) > 0, `the amount field is prefilled with the deposit still owed (${prefilled || "empty"})`);
+  check("payment proof", Number(prefilled) > 0, `the amount field is prefilled with the remaining balance (${prefilled || "empty"})`);
   await page.locator('input[type="file"]').setInputFiles(image);
   await page.waitForTimeout(4000);
   let uploaded = false;
@@ -303,7 +303,7 @@ let customerOrder = null;
   check(J, Boolean(customerOrder), `signed-in order placed with ${chosen}: ${customerOrder}`);
   await go(page, `${base}/en/account/orders`);
   check(J, customerOrder !== null && (await page.getByText(customerOrder).count()) > 0, "the order is listed in the account");
-  // Always upload a receipt for the signed-in order: delivering it below needs a verified deposit.
+  // Always upload a receipt for the signed-in order: delivering it below needs a verified payment.
   const signedInReceipt = customerOrder ? await paymentJourney(`${base}/en/account/orders/${customerOrder}`, { ctx, page }) : false;
   if (customerOrder) {
     const stranger = await context();
@@ -340,8 +340,8 @@ let customerOrder = null;
     const list = await (await admin("GET", `/orders?search=${customerOrder}`)).json();
     const id = (list.data ?? list).find?.((o) => o.orderNumber === customerOrder)?._id;
     let refused = null;
-    // A deposit-policy order is confirmed only once staff have verified at least the deposit: verify what the customer
-    // claimed (the deposit the page prefilled) against the pending receipt, exactly as the Staff console does.
+    // A transfer order is confirmed once staff have verified some payment: verify what the customer claimed against the
+    // pending receipt, exactly as the Staff console does.
     if (signedInReceipt && id) {
       const queue = await (await admin("GET", "/payments/queue?limit=100")).json();
       const pending = (queue.data ?? []).find((o) => o.orderNumber === customerOrder)?.pendingProof;
@@ -355,10 +355,10 @@ let customerOrder = null;
       if (!r.ok) { refused = `${status} → ${r.status} ${(await r.text()).slice(0, 120)}`; break; }
     }
     if (refused && !signedInReceipt) {
-      // No receipt could be uploaded here (no private file store), so the deposit is unverified: confirmation is refused.
-      check("payment safety", /^CONFIRMED/.test(refused) && refused.includes("409"), `an order whose deposit is unverified cannot be confirmed: ${refused.slice(0, 90)}`);
-      blocked("returns & reviews", `the order can only be confirmed once its deposit is verified, and receipt upload needs Cloudinary here`);
-    } else if (refused) check("returns & reviews", false, `a ${chosen} order with a verified deposit could not be delivered: ${refused}`);
+      // No receipt could be uploaded here (no private file store), so no payment is verified: confirmation is refused.
+      check("payment safety", /^CONFIRMED/.test(refused) && refused.includes("409"), `an order with no verified payment cannot be confirmed: ${refused.slice(0, 90)}`);
+      blocked("returns & reviews", `the order can only be confirmed once a payment is verified, and receipt upload needs Cloudinary here`);
+    } else if (refused) check("returns & reviews", false, `a ${chosen} order with a verified payment could not be delivered: ${refused}`);
     else {
       await go(page, `${base}/en/account/orders/${customerOrder}`);
       check("returns & reviews", (await page.getByText("Delivered").count()) > 0, "the account shows the order Delivered");

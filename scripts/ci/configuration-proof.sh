@@ -11,7 +11,7 @@
 #   ci-alternate   dark ground, guest checkout off, transfer-only with receipt, minimum order, flat fee, tax included, no pickup
 #
 # Payment policy, asserted by the funnel and receipt gates in BOTH profiles: a new order accepts only INSTAPAY and
-# VODAFONE_CASH (each with a receipt and a deposit). COD is never offered even when a fixture still lists it, and the server
+# VODAFONE_CASH (each with a receipt; any verified amount lets staff confirm). COD is never offered even when a fixture still lists it, and the server
 # refuses it. A profile whose settings enable no accepted method with a destination FAILS the funnel — fix the fixture.
 #
 # Not a multi-store feature: the profiles are two states of the settings Mimora's owner can switch in mimora-staff.

@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 import arMessages from "@/i18n/locales/ar/common.json";
@@ -149,23 +149,84 @@ it.each(["en", "ar"] as const)("shows two gift boxes and the unit fee in %s", (l
   expect(screen.getByText(/2 × .*50/)).toBeInTheDocument();
 });
 
-describe("InvoiceSheet — deposit policy", () => {
-  const stamped: Invoice = { ...base, payment: { method: "INSTAPAY", status: "PARTIALLY_PAID", policy: "DEPOSIT_50_V1", depositRequired: "65", amountReceived: "65", remainingBalance: "59.7" } };
+describe("InvoiceSheet — transfer policy", () => {
+  const stamped: Invoice = { ...base, payment: { method: "INSTAPAY", status: "PARTIALLY_PAID", policy: "TRANSFER_RECEIPT_V1", amountReceived: "65", remainingBalance: "59.7" } };
 
-  it("adds deposit required, amount received and remaining balance for a stamped order", () => {
+  it("adds amount received and remaining balance for a stamped order, with no deposit row", () => {
     renderInvoice(stamped, "en");
-    for (const label of [enMessages.depositRequiredLabel, enMessages.amountReceivedLabel, enMessages.remainingBalanceLabel]) expect(screen.getByText(label)).toBeInTheDocument();
+    for (const label of [enMessages.amountReceivedLabel, enMessages.remainingBalanceLabel]) expect(screen.getByText(label)).toBeInTheDocument();
     expect(screen.getByText(/Partially paid/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/deposit/i);
   });
 
   it("words the same rows in Arabic", () => {
     renderInvoice(stamped, "ar");
-    for (const label of ["العربون المطلوب", "المبلغ المستلم", "المبلغ المتبقي", "مدفوع جزئيًا"]) expect(document.body.textContent).toContain(label);
+    for (const label of ["المبلغ المستلم", "المبلغ المتبقي", "تم استلام دفعة جزئية"]) expect(document.body.textContent).toContain(label);
+    expect(document.body.textContent).not.toContain("العربون");
+  });
+
+  it("tolerates a backend that still sends the retired deposit field: it is not shown", () => {
+    renderInvoice({ ...stamped, payment: { ...stamped.payment, depositRequired: "65" } as unknown as Invoice["payment"] }, "en");
+    expect(document.body.textContent).not.toMatch(/deposit/i);
   });
 
   it("leaves a legacy invoice without any of those rows", () => {
     renderInvoice(base, "en");
-    expect(screen.queryByText(enMessages.depositRequiredLabel)).not.toBeInTheDocument();
+    expect(screen.queryByText(enMessages.amountReceivedLabel)).not.toBeInTheDocument();
     expect(screen.queryByText(enMessages.remainingBalanceLabel)).not.toBeInTheDocument();
+  });
+});
+
+describe("InvoiceSheet — product thumbnails", () => {
+  const withLines: Invoice = {
+    ...base,
+    lines: [
+      { lineNumber: 1, sku: "A-1", productName: "Rose box", variantDescription: "", quantity: 1, unitPrice: "50", discount: "0", lineTotal: "50", imageUrl: "https://res.cloudinary.com/demo/rose.jpg" },
+      { lineNumber: 2, sku: "B-1", productName: "صندوق هدايا", variantDescription: "كبير", quantity: 2, unitPrice: "25", discount: "0", lineTotal: "50" },
+    ],
+  };
+  const row = (name: string) => screen.getByText(name).closest("tr")!;
+
+  it.each(["en", "ar"] as const)("shows the picture in a fixed box, contained not cropped, and a placeholder where there is none (%s)", (locale) => {
+    renderInvoice(withLines, locale);
+    const withImage = within(row("Rose box").querySelector("[data-testid=invoice-line-thumb]") as HTMLElement);
+    const img = withImage.getByRole("presentation", { hidden: true }) as HTMLImageElement;
+    expect(img).toHaveAttribute("src", "https://res.cloudinary.com/demo/rose.jpg");
+    expect(img).toHaveAttribute("alt", "");
+    expect(img).toHaveAttribute("loading", "eager");
+    expect(img.className).toContain("object-contain");
+    expect(img.className).not.toContain("object-cover");
+    const box = row("Rose box").querySelector("[data-testid=invoice-line-thumb]")!;
+    expect(box.className).toContain("size-11");
+    expect(box.className).toContain("flex-none");
+
+    const noImage = row("صندوق هدايا");
+    expect(noImage.querySelector("img")).toBeNull();
+    expect(noImage.querySelector("[data-testid=invoice-line-thumb-placeholder]")).not.toBeNull();
+    // Same fixed box either way, so no row shifts.
+    expect(noImage.querySelector("[data-testid=invoice-line-thumb]")!.className).toBe(box.className);
+  });
+
+  it("falls back to the placeholder when the image fails to load", () => {
+    renderInvoice(withLines, "en");
+    const img = row("Rose box").querySelector("img")!;
+    fireEvent.error(img);
+    expect(row("Rose box").querySelector("img")).toBeNull();
+    expect(row("Rose box").querySelector("[data-testid=invoice-line-thumb-placeholder]")).not.toBeNull();
+  });
+
+  it("renders correctly inside an RTL container", () => {
+    const { container } = render(
+      <div dir="rtl">
+        <NextIntlClientProvider locale="ar" messages={{ common: arMessages }}>
+          <StoreProvider value={{ currency: "EGP", timeZone: "Africa/Cairo", storeName: { ar: "", en: "" }, allowVisitorGround: false }}>
+            <InvoiceSheet invoice={withLines} />
+          </StoreProvider>
+        </NextIntlClientProvider>
+      </div>
+    );
+    expect(container.querySelectorAll("[data-testid=invoice-line-thumb]")).toHaveLength(2);
+    expect(container.querySelectorAll("img")).toHaveLength(1);
+    expect(screen.getByText("Rose box")).toBeInTheDocument();
   });
 });

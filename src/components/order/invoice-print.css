@@ -19,6 +19,17 @@
     max-width: none !important;
   }
 
+  /* The thumbnails and their placeholders keep their tint and pictures on paper (browsers drop backgrounds by default). */
+  .invoice-sheet .invoice-thumb,
+  .invoice-sheet .invoice-thumb img {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .invoice-sheet .invoice-thumb {
+    break-inside: avoid;
+  }
+
   .invoice-sheet tr,
   .invoice-sheet section {
     break-inside: avoid;

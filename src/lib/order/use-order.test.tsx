@@ -14,7 +14,7 @@ const file = () => new File(["x"], "receipt.png", { type: "image/png" });
 describe("useUploadProof", () => {
   beforeEach(() => request.mockReset().mockResolvedValue({}));
 
-  it("sends the receipt and, for a deposit-policy order, the transferred amount in the multipart body", async () => {
+  it("sends the receipt and, for a transfer-policy order, the transferred amount in the multipart body", async () => {
     const { result } = renderHook(() => useUploadProof("ORD-1"), { wrapper });
     await act(async () => result.current.mutate({ file: file(), key: "k1", amount: "55.50" }));
     await waitFor(() => expect(request).toHaveBeenCalled());

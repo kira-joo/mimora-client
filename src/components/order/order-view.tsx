@@ -349,9 +349,10 @@ function PaymentPanel({ order, token }: { order: OrderDetail; token?: string }) 
 }
 
 /**
- * An order under the deposit policy (`payment.policy`). The server owns every number and every gate; this shows them
- * honestly: what is required, what staff have VERIFIED (a receipt on its own counts for nothing), what remains, and
- * when another receipt may be uploaded. The balance is only ever "transferred by InstaPay or Vodafone Cash" — never cash.
+ * An order under the transfer-payment policy (`payment.policy`). The server owns every number and every gate; this shows
+ * them plainly: the order total, what staff have VERIFIED as received (a receipt waiting for review counts for nothing
+ * yet), what remains (informational), and when another receipt may be uploaded. Nothing here says the payment is
+ * insufficient or blocks confirmation — staff confirm at their discretion.
  */
 function PolicyPaymentSection({ order, token }: { order: OrderDetail; token?: string }) {
   const locale = useLocale() as Locale;
@@ -363,7 +364,7 @@ function PolicyPaymentSection({ order, token }: { order: OrderDetail; token?: st
   if (!payment || !state) return null;
   const price = (amount: string) => formatPrice(locale, amount, currency);
   const { destination, instructions, rejectionReason } = payment;
-  const notes = { verifiedConfirmable: t("depositVerifiedConfirmable"), verified: t("depositVerified"), notVerified: t("depositNotVerified", { deposit: price(payment.depositRequired) }) };
+  const paymentKey = paymentLabelKey(payment);
 
   return (
     <>
@@ -373,19 +374,12 @@ function PolicyPaymentSection({ order, token }: { order: OrderDetail; token?: st
         </h2>
         <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 text-[0.9375rem]">
           <PolicyRow label={t("orderTotalLabel")} value={price(order.total)} />
-          <PolicyRow label={t("depositRequiredLabel")} value={price(payment.depositRequired)} />
           <PolicyRow label={t("amountReceivedLabel")} value={price(payment.amountReceived)} />
-          {state.showDepositOutstanding ? <PolicyRow label={t("depositOutstandingLabel")} value={price(payment.depositOutstanding)} /> : null}
           <PolicyRow label={t("remainingBalanceLabel")} value={price(payment.remainingBalance)} strong />
+          <dt className="text-ink-secondary">{t("paymentStatusRowLabel")}</dt>
+          <dd className={cn("text-end font-semibold", PAYMENT_TONE[paymentKey])}>{t(`payment_${paymentKey}`)}</dd>
         </dl>
-        {state.depositNote ? (
-          <p className={cn("flex items-start gap-1.5 text-[0.9375rem] font-medium", payment.depositMet ? "text-positive" : "text-ink")}>
-            {payment.depositMet ? <CheckCircle2 className="mt-0.5 size-4 flex-none" aria-hidden="true" /> : <CircleAlert className="mt-0.5 size-4 flex-none" aria-hidden="true" />}
-            {notes[state.depositNote]}
-          </p>
-        ) : null}
         {state.showOverpaid ? <p className="text-[0.9375rem] text-ink-secondary">{t("overpaidNote", { amount: price(payment.overpaid) })}</p> : null}
-        {state.showBalanceNote ? <p className="text-[0.9375rem] text-ink-secondary">{t("remainingBalanceNote")}</p> : null}
       </section>
 
       {state.underReview ? (
@@ -461,7 +455,7 @@ function PolicyUploadForm({ order, token, state, destination, instructions, reje
 
   return (
     <section className="flex flex-col gap-4 border border-line-strong bg-surface p-4 lg:p-5">
-      <h2 className="t-heading">{order.payment.status === "REJECTED" ? t("proofRejectedTitle") : state.payingBalance ? t("payRemainingTitle") : t("completePayment")}</h2>
+      <h2 className="t-heading">{order.payment.status === "REJECTED" ? t("proofRejectedTitle") : state.hasReceived ? t("uploadAnotherTitle") : t("completePayment")}</h2>
       {rejectionReason ? (
         <p dir="auto" className="flex items-start gap-1.5 text-[0.9375rem] font-medium text-critical" role="alert">
           <CircleAlert className="mt-0.5 size-4 flex-none" aria-hidden="true" />
@@ -587,7 +581,7 @@ type Docs = ReturnType<typeof useTranslations<"common.orderDocs">>;
 
 /** Event names come from the backend vocabulary; a name this app has no words for is shown as-is rather than hidden. */
 function timelineLabel(type: string, t: Common, td: Docs, policyOrder = false): string {
-  // Under the deposit policy a verified payment may be only part of the total, so "Payment confirmed" would overstate it.
+  // Under the transfer-payment policy a verified payment may be only part of the total, so "Payment confirmed" would overstate it.
   if (policyOrder && type === "PAYMENT_VERIFIED") return t("timeline_PAYMENT_VERIFIED_POLICY");
   const docsKey = `timeline_${type}` as Parameters<Docs>[0];
   if (td.has(docsKey)) return td(docsKey);

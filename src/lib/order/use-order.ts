@@ -42,7 +42,7 @@ export function useCancelOrder(orderNumber: string, token?: string) {
   });
 }
 
-/** Proof of a transfer: multipart, one Idempotency-Key per chosen file (a retried upload of the same file replays). `amount` is the decimal string the customer says they transferred (required for orders under the deposit policy). */
+/** Proof of a transfer: multipart, one Idempotency-Key per chosen file (a retried upload of the same file replays). `amount` is the decimal string the customer says they transferred (required for orders under the transfer-payment policy). */
 export function useUploadProof(orderNumber: string, token?: string) {
   const queryClient = useQueryClient();
   return useMutation({

@@ -12,6 +12,8 @@ import { paymentLabelKey, policyPayment } from "@/lib/payment/payment-policy";
 import { formatDate, formatNumber, formatOrderNumber, formatPercent, formatPhone, formatPrice, formatSku, localized } from "@/lib/format/numerals";
 import { useGuestOrderToken } from "@/lib/order/guest-order-token";
 import { useInvoice } from "@/lib/order/use-order";
+import { printWhenReady } from "@/lib/order/print-when-ready";
+import { InvoiceLineThumb } from "@/components/order/invoice-line-thumb";
 import type { Locale } from "@/i18n/routing";
 import "./invoice-print.css";
 
@@ -53,7 +55,7 @@ export function InvoiceView({ orderNumber, token: legacyToken }: { orderNumber: 
         <Link href={back} className="inline-flex min-h-11 items-center text-[0.9375rem] font-medium text-ink-secondary underline underline-offset-4 hover:text-ink">
           {t("backToOrder")}
         </Link>
-        <button type="button" className="btn btn-primary" onClick={() => window.print()}>
+        <button type="button" className="btn btn-primary" onClick={() => void printWhenReady(document.querySelector(".invoice-sheet") ?? document)}>
           <Printer className="size-4" aria-hidden="true" />
           {t("printInvoice")}
         </button>
@@ -212,8 +214,13 @@ export function InvoiceSheet({ invoice }: { invoice: Invoice }) {
             {invoice.lines.map((line) => (
               <tr key={line.lineNumber} className="border-b border-black/15 align-top">
                 <td className="py-2 pe-3">
-                  <span className="font-medium">{line.productName}</span>
-                  {line.variantDescription ? <span className="block text-[0.8125rem] text-black/70">{line.variantDescription}</span> : null}
+                  <div className="flex items-start gap-3">
+                    <InvoiceLineThumb imageUrl={line.imageUrl} />
+                    <div className="min-w-0">
+                      <span className="font-medium">{line.productName}</span>
+                      {line.variantDescription ? <span className="block text-[0.8125rem] text-black/70">{line.variantDescription}</span> : null}
+                    </div>
+                  </div>
                 </td>
                 <td className="py-2 pe-3">
                   <bdi dir="ltr" className="code whitespace-nowrap">
@@ -279,10 +286,8 @@ export function InvoiceSheet({ invoice }: { invoice: Invoice }) {
           {invoice.payment.status === "NOT_REQUIRED" ? paymentMethodName(invoice.payment.method, common) : `${paymentMethodName(invoice.payment.method, common)} · ${common(`payment_${paymentLabelKey(invoice.payment)}`)}`}
         </p>
         {stamped ? (
-          /* Deposit policy: what was required, what staff verified, what remains — figures as the server stamped them. */
+          /* Transfer policy: what staff verified and what remains — figures as the server stamped them. */
           <dl className="mt-2 grid max-w-sm grid-cols-[1fr_auto] gap-x-6 gap-y-1 text-[0.9375rem]">
-            <dt>{common("depositRequiredLabel")}</dt>
-            <dd className="tabular text-end">{price(stamped.depositRequired)}</dd>
             <dt>{common("amountReceivedLabel")}</dt>
             <dd className="tabular text-end">{price(stamped.amountReceived)}</dd>
             <dt className="font-semibold">{common("remainingBalanceLabel")}</dt>

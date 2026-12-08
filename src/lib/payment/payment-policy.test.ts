@@ -5,13 +5,10 @@ import { acceptedPaymentMethods, isPolicyPayment, isPositiveAmount, parseTransfe
 const stamped = (overrides: Partial<PolicyPaymentFields> & { status?: PaymentStatus } = {}): OrderDetail["payment"] => ({
   method: "INSTAPAY",
   status: "AWAITING_PAYMENT",
-  policy: "DEPOSIT_50_V1",
-  depositRequired: "55",
+  policy: "TRANSFER_RECEIPT_V1",
   amountReceived: "0",
-  depositOutstanding: "55",
   remainingBalance: "102",
   overpaid: "0",
-  depositMet: false,
   proofs: [],
   ...overrides,
 });
@@ -65,11 +62,14 @@ describe("paymentLabelKey", () => {
   it("labels a stamped partial payment 'partially paid', never 'paid'", () => {
     expect(paymentLabelKey(stamped({ status: "PARTIALLY_PAID", amountReceived: "55", remainingBalance: "47" }))).toBe("PARTIALLY_PAID");
   });
-  it("says 'paid in full' only when nothing remains", () => {
+  it("says 'paid in full' only for VERIFIED with nothing remaining", () => {
     expect(paymentLabelKey(stamped({ status: "VERIFIED", amountReceived: "102", remainingBalance: "0" }))).toBe("PAID_IN_FULL");
   });
   it("never says paid when a balance remains, even if the status claims VERIFIED", () => {
     expect(paymentLabelKey(stamped({ status: "VERIFIED", remainingBalance: "10" }))).toBe("PARTIALLY_PAID");
+  });
+  it("does not say 'paid in full' for a non-VERIFIED status with nothing remaining", () => {
+    expect(paymentLabelKey(stamped({ status: "PARTIALLY_PAID", amountReceived: "102", remainingBalance: "0" }))).toBe("PARTIALLY_PAID");
   });
   it("passes the other stamped statuses through", () => {
     expect(paymentLabelKey(stamped({ status: "SUBMITTED" }))).toBe("SUBMITTED");
@@ -86,36 +86,35 @@ describe("policyPanelState", () => {
     expect(policyPanelState(order(legacy("AWAITING_PAYMENT")))).toBeNull();
   });
 
-  it("awaiting payment: upload allowed, amount prefilled with the deposit outstanding, deposit not verified", () => {
-    expect(policyPanelState(order(stamped()))).toMatchObject({ canUpload: true, underReview: false, defaultAmount: "55", showDepositOutstanding: true, payingBalance: false, depositNote: "notVerified", showBalanceNote: true });
+  it("awaiting payment: upload allowed, amount prefilled with the remaining balance, nothing received", () => {
+    expect(policyPanelState(order(stamped()))).toEqual({ canUpload: true, underReview: false, defaultAmount: "102", showOverpaid: false, hasReceived: false });
   });
 
   it("submitted: no upload, under review", () => {
     expect(policyPanelState(order(stamped({ status: "SUBMITTED" })))).toMatchObject({ canUpload: false, underReview: true });
   });
 
+  it("a pending receipt beside a partial payment is under review, while a further upload stays open", () => {
+    const pending = [{ submittedAt: "2026-03-02T11:00:00.000Z", status: "SUBMITTED" as const, amountClaimed: "47" }];
+    expect(policyPanelState(order(stamped({ status: "PARTIALLY_PAID", amountReceived: "55", remainingBalance: "47", proofs: pending })))).toMatchObject({ canUpload: true, underReview: true, hasReceived: true });
+  });
+
   it("rejected: upload allowed again", () => {
     expect(policyPanelState(order(stamped({ status: "REJECTED" })))?.canUpload).toBe(true);
   });
 
-  it("partially paid after the deposit: upload allowed, prefilled with the remaining balance, deposit verified and confirmable", () => {
-    const state = policyPanelState(order(stamped({ status: "PARTIALLY_PAID", amountReceived: "55", depositOutstanding: "0", remainingBalance: "47", depositMet: true })));
-    expect(state).toMatchObject({ canUpload: true, defaultAmount: "47", showDepositOutstanding: false, payingBalance: true, depositNote: "verifiedConfirmable", showBalanceNote: true });
+  it("partially paid: another upload allowed, prefilled with the remaining balance", () => {
+    expect(policyPanelState(order(stamped({ status: "PARTIALLY_PAID", amountReceived: "55", remainingBalance: "47" })))).toMatchObject({ canUpload: true, defaultAmount: "47", hasReceived: true, underReview: false });
   });
 
-  it("deposit verified on an order already past PLACED reads 'verified', not 'can be confirmed'", () => {
-    expect(policyPanelState(order(stamped({ status: "PARTIALLY_PAID", depositMet: true, depositOutstanding: "0", remainingBalance: "47" }), "PROCESSING"))?.depositNote).toBe("verified");
+  it("verified in full, refunded: no upload and no prefill", () => {
+    expect(policyPanelState(order(stamped({ status: "VERIFIED", amountReceived: "102", remainingBalance: "0" })))).toMatchObject({ canUpload: false, defaultAmount: "" });
+    expect(policyPanelState(order(stamped({ status: "REFUNDED" })))?.canUpload).toBe(false);
   });
 
-  it("verified in full, refunded: no upload, no balance note", () => {
-    const full = policyPanelState(order(stamped({ status: "VERIFIED", amountReceived: "102", depositOutstanding: "0", remainingBalance: "0", depositMet: true })));
-    expect(full).toMatchObject({ canUpload: false, showBalanceNote: false, defaultAmount: "" });
-    expect(policyPanelState(order(stamped({ status: "REFUNDED" })))).toMatchObject({ canUpload: false, showBalanceNote: false });
-  });
-
-  it("a cancelled order never offers an upload, a review wait, a balance reminder or a deposit note", () => {
+  it("a cancelled order never offers an upload or a review wait", () => {
     for (const status of ["AWAITING_PAYMENT", "REJECTED", "PARTIALLY_PAID", "SUBMITTED"] as const) {
-      expect(policyPanelState(order(stamped({ status }), "CANCELLED"))).toMatchObject({ canUpload: false, underReview: false, showBalanceNote: false, depositNote: null });
+      expect(policyPanelState(order(stamped({ status }), "CANCELLED"))).toMatchObject({ canUpload: false, underReview: false });
     }
   });
 

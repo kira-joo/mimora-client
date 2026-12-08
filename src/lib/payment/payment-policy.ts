@@ -1,9 +1,10 @@
 import type { OrderDetail, OrderStatus, PaymentStatus, PolicyPaymentFields } from "@/lib/api/types";
 
 /*
- * The storefront's reading of the deposit payment policy. The server owns the
- * policy — it decides the deposit, counts verified money and enforces every gate
- * (this app never computes a price or a deposit, CLAUDE.md non-negotiable 3).
+ * The storefront's reading of the transfer-payment policy. The server owns the
+ * policy — it counts verified money and enforces every gate; staff confirm an
+ * order at their discretion and the remaining balance is informational (this app
+ * never computes a price or an amount owed, CLAUDE.md non-negotiable 3).
  * What lives here is presentation only: which methods are offered, which labels
  * are honest, and which controls a given state shows. Pure, so it is tested
  * without a browser, and legacy (unstamped) orders are one explicit branch.
@@ -55,7 +56,7 @@ export type PaymentLabelKey = PaymentStatus | "PAID_IN_FULL";
 
 /**
  * The honest label. Legacy orders keep their status word ("Paid" for VERIFIED). A stamped order is only ever "Paid in
- * full" when nothing remains; money received short of the total reads "Partially paid" whatever the status says.
+ * full" when the server says VERIFIED and nothing remains; money received short of the total reads "Partially paid".
  */
 export function paymentLabelKey(payment: { status: PaymentStatus; policy?: string; remainingBalance?: string }): PaymentLabelKey {
   if (!isPolicyPayment(payment)) return payment.status;
@@ -66,23 +67,16 @@ export function paymentLabelKey(payment: { status: PaymentStatus; policy?: strin
 /** Statuses a customer may upload a (further) receipt in. SUBMITTED waits for review; VERIFIED, REFUNDED are closed. */
 const UPLOADABLE: ReadonlySet<PaymentStatus> = new Set<PaymentStatus>(["AWAITING_PAYMENT", "REJECTED", "PARTIALLY_PAID"]);
 
-export type DepositNote = "verifiedConfirmable" | "verified" | "notVerified";
-
 export interface PolicyPanelState {
-  /** A receipt may be uploaded now. */
+  /** A receipt may be uploaded now (a first one, a rejected one's replacement, or a further one after a partial payment). */
   canUpload: boolean;
-  /** A receipt is waiting for staff review (upload alone confirms nothing). */
+  /** A receipt is waiting for staff review: submitted, but not yet counted in the amount received. */
   underReview: boolean;
-  /** What the amount input starts with: the deposit still outstanding, else the remaining balance. */
+  /** What the amount input starts with: the remaining balance, else empty. */
   defaultAmount: string;
-  showDepositOutstanding: boolean;
   showOverpaid: boolean;
-  /** Remind the customer the balance is due before shipping. */
-  showBalanceNote: boolean;
-  /** The deposit is verified and a balance remains — the next payment is the balance, not the deposit. */
-  payingBalance: boolean;
-  /** Honest deposit state; null once it is moot (cancelled order). */
-  depositNote: DepositNote | null;
+  /** Some verified money has already been received, so a further receipt is "another" one. */
+  hasReceived: boolean;
 }
 
 type PanelOrder = { status: OrderStatus; payment: OrderDetail["payment"] };
@@ -92,16 +86,12 @@ export function policyPanelState(order: PanelOrder): PolicyPanelState | null {
   const policy = policyPayment(order.payment);
   if (!policy) return null;
   const cancelled = order.status === "CANCELLED";
-  const hasBalance = isPositiveAmount(policy.remainingBalance);
-  const hasOutstanding = isPositiveAmount(policy.depositOutstanding);
+  const pendingReceipt = policy.status === "SUBMITTED" || (policy.proofs ?? []).some((proof) => proof.status === "SUBMITTED");
   return {
     canUpload: !cancelled && UPLOADABLE.has(policy.status),
-    underReview: !cancelled && policy.status === "SUBMITTED",
-    defaultAmount: hasOutstanding ? policy.depositOutstanding : hasBalance ? policy.remainingBalance : "",
-    showDepositOutstanding: hasOutstanding,
+    underReview: !cancelled && pendingReceipt,
+    defaultAmount: isPositiveAmount(policy.remainingBalance) ? policy.remainingBalance : "",
     showOverpaid: isPositiveAmount(policy.overpaid),
-    showBalanceNote: !cancelled && hasBalance && policy.status !== "REFUNDED",
-    payingBalance: policy.depositMet && hasBalance,
-    depositNote: cancelled ? null : policy.depositMet ? (order.status === "PLACED" ? "verifiedConfirmable" : "verified") : "notVerified",
+    hasReceived: isPositiveAmount(policy.amountReceived),
   };
 }

@@ -10,9 +10,10 @@
 //   OWNER_EMAIL, OWNER_PASSWORD
 //   WAIT_FOR_EXPIRY=1   also waits out the 5-minute signed-link lifetime and checks the link dies.
 //
-// Deposit policy: the customer states the amount they transferred (multipart `amount`, next to the `proof` file), a receipt
-// alone confirms nothing, and staff verify a specific amount against a specific receipt (PUT verify {proofId, amount}).
-// Verifying the deposit leaves the order PARTIALLY_PAID — confirmable and shippable, never "paid in full".
+// Payment policy: the customer states the amount they transferred (multipart `amount`, next to the `proof` file), a receipt
+// alone is not money received, and staff verify the amount actually received against a specific receipt (PUT verify
+// {proofId, amount}). There is no deposit threshold: ANY verified amount lets staff confirm. Verifying part of the total
+// leaves the order PARTIALLY_PAID — confirmable and shippable, never "paid in full".
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { addLine, discover, launch } from "./lib.mjs";
@@ -91,8 +92,8 @@ check("upload through the storefront UI", uploaded, `${first.orderNumber} (${fir
 
 const entry = await queueEntry(first.orderNumber);
 check("tied to the right order", Boolean(entry?.proof?.proofId), `the staff queue lists ${first.orderNumber} with proof ${entry?.proof?.proofId ?? "none"}`);
-// The amount the page prefilled (the deposit still owed) travelled with the file and is what staff see as the claim.
-check("the claimed amount reached the server", Boolean(entry?.pendingProof?.amountClaimed) && Number(entry.pendingProof.amountClaimed) === Number(entry.depositRequired), `claimed ${entry?.pendingProof?.amountClaimed ?? "none"}, deposit required ${entry?.depositRequired ?? "none"}`);
+// The amount the page prefilled (the remaining balance) travelled with the file and is what staff see as the claim.
+check("the claimed amount reached the server", Number(entry?.pendingProof?.amountClaimed ?? 0) > 0, `claimed ${entry?.pendingProof?.amountClaimed ?? "none"}`);
 check("a receipt alone is not payment", Number(entry?.amountReceived ?? NaN) === 0, `amount received after upload: ${entry?.amountReceived ?? "unknown"}`);
 const signed = entry?.proof?.signedUrl ?? "";
 const signedFetch = signed ? await fetch(signed) : null;
@@ -116,14 +117,15 @@ if (signed) {
 
 const firstOrder = await orderByNumber(first.orderNumber);
 const refusedConfirm = await admin("PUT", `/orders/${firstOrder._id}/status`, { status: "CONFIRMED" });
-check("an unverified deposit cannot confirm the order", refusedConfirm.status === 409, `CONFIRMED before verification → ${refusedConfirm.status}`);
-// Verify exactly the amount the customer claimed (the deposit), against that receipt.
-const verify = await admin("PUT", `/orders/${firstOrder._id}/payment/verify`, { proofId: entry?.pendingProof?.proofId, amount: entry?.pendingProof?.amountClaimed });
+check("an unverified receipt cannot confirm the order", refusedConfirm.status === 409, `CONFIRMED before verification → ${refusedConfirm.status}`);
+// Staff received less than the customer claimed (well under half): verify what actually arrived, against that receipt.
+const partialAmount = Math.max(1, Math.floor(Number(entry?.pendingProof?.amountClaimed ?? 3) / 3)).toFixed(2);
+const verify = await admin("PUT", `/orders/${firstOrder._id}/payment/verify`, { proofId: entry?.pendingProof?.proofId, amount: partialAmount });
 const afterVerify = await (await admin("GET", `/orders/${firstOrder._id}`)).json();
-check("verify the deposit", verify.ok && afterVerify.payment?.status === "PARTIALLY_PAID" && Number(afterVerify.payment?.amountReceived) === Number(entry?.pendingProof?.amountClaimed), `PUT verify → ${verify.status}; payment ${afterVerify.payment?.status}, received ${afterVerify.payment?.amountReceived}`);
+check("verify a partial payment", verify.ok && afterVerify.payment?.status === "PARTIALLY_PAID" && Number(afterVerify.payment?.amountReceived) === Number(partialAmount), `PUT verify ${partialAmount} → ${verify.status}; payment ${afterVerify.payment?.status}, received ${afterVerify.payment?.amountReceived}`);
 const ship = [];
 for (const status of ["CONFIRMED", "PROCESSING", "SHIPPED"]) ship.push(`${status} ${(await admin("PUT", `/orders/${firstOrder._id}/status`, { status })).status}`);
-check("an order with a verified deposit can confirm and ship (the balance gates nothing)", ship.every((s) => s.endsWith("200")), ship.join(", "));
+check("an order with any verified payment can confirm and ship (no threshold, the balance gates nothing)", ship.every((s) => s.endsWith("200")), ship.join(", "));
 await first.page.goto(first.url, { waitUntil: "load" });
 const partial = await first.page.getByText(/Partially paid/).first().waitFor({ timeout: 8000 }).then(() => true, () => false);
 const claimsPaid = (await first.page.getByText(/Paid in full/).count()) > 0;

@@ -11,7 +11,7 @@
  * cache-policy.test.ts fails if they drift.
  */
 
-/** Anything carrying stock, purchasability or promotion windows: product lists, facets, product detail, related rail, active promotions. Orders and stock adjustments publish no tag, so this window is how a stock badge catches up (purchasability is re-validated server-side at add-to-cart, cart update and order placement regardless). */
+/** Anything carrying stock, purchasability or promotion windows: product lists, facets, product detail, related rail, active promotions. Orders and stock adjustments publish no tag, so this window is how a stock badge catches up (purchasability is re-validated server-side by the cart quote and, atomically, at order placement regardless). */
 export const CATALOG_LIVE_SECONDS = 120;
 
 /** Content with scheduled changes that happen without any write (announcement start/end times). */

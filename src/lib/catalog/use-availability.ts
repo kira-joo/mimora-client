@@ -12,8 +12,8 @@ import { AVAILABILITY_STALE_MS } from "@/lib/config/refresh-intervals";
  * click never waits, then replaced. Low-stock text is shown only from LIVE data (`isLive`), never from the cache.
  *
  * Fresh for `AVAILABILITY_STALE_MS` in the browser, with no polling and no refetch on window focus: a returning visitor
- * does not re-read it on every tab switch. What it shows is advisory — add-to-cart, cart update and order placement
- * re-validate purchasability on the server, so a stale "in stock" costs a refused tap, never an oversold order.
+ * does not re-read it on every tab switch. What it shows is advisory — the cart quote and order placement re-validate
+ * purchasability on the server (placement atomically), so a stale "in stock" is refused before payment, never oversold.
  */
 export function useAvailability(slug: string, options: { enabled?: boolean; initial?: MatrixVariant[] } = {}) {
   const query = useQuery({

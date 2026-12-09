@@ -1,21 +1,26 @@
 import { describe, expect, it, vi } from "vitest";
 import { FALLBACK_STORE_LOCALES } from "@/i18n/store-locales";
-import { createStoreLocalesSource } from "./store-locales-source";
+import { LOCALES_FAILURE_TTL_MS, LOCALES_TTL_MS, createStoreLocalesSource } from "./store-locales-source";
 
 const setup = (readProfile: () => Promise<{ supportedLocales?: string[]; defaultLocale?: string }>) => {
   let clock = 1_000;
   const onFailure = vi.fn();
-  const get = createStoreLocalesSource({ readProfile, ttlMs: 30_000, failureTtlMs: 5_000, now: () => clock, onFailure });
+  const get = createStoreLocalesSource({ readProfile, ttlMs: LOCALES_TTL_MS, failureTtlMs: LOCALES_FAILURE_TTL_MS, now: () => clock, onFailure });
   return { get, onFailure, advance: (ms: number) => (clock += ms) };
 };
 
 describe("createStoreLocalesSource", () => {
+  it("probes the backend at most every 10 minutes when healthy and every minute when failing", () => {
+    expect(LOCALES_TTL_MS).toBe(600_000);
+    expect(LOCALES_FAILURE_TTL_MS).toBe(60_000);
+  });
+
   it("reads the profile once and serves the answer from cache within the TTL", async () => {
     const read = vi.fn(async () => ({ supportedLocales: ["en"], defaultLocale: "en" }));
     const { get, advance } = setup(read);
 
     expect(await get()).toEqual({ supported: ["en"], defaultLocale: "en" });
-    advance(29_000);
+    advance(LOCALES_TTL_MS - 1_000);
     await get();
     await get();
     expect(read).toHaveBeenCalledTimes(1);
@@ -26,7 +31,7 @@ describe("createStoreLocalesSource", () => {
     const { get, advance } = setup(read);
 
     expect((await get()).supported).toEqual(["ar", "en"]);
-    advance(30_001);
+    advance(LOCALES_TTL_MS + 1);
     expect((await get()).supported).toEqual(["ar"]);
     expect(read).toHaveBeenCalledTimes(2);
   });
@@ -57,7 +62,7 @@ describe("createStoreLocalesSource", () => {
     const { get, advance } = setup(read);
 
     await get();
-    advance(30_001);
+    advance(LOCALES_TTL_MS + 1);
     expect(await get()).toEqual({ supported: ["en"], defaultLocale: "en" });
   });
 
@@ -70,7 +75,7 @@ describe("createStoreLocalesSource", () => {
     await get();
     await get();
     expect(read).toHaveBeenCalledTimes(1); // inside the failure TTL
-    advance(5_000);
+    advance(LOCALES_FAILURE_TTL_MS);
     await get();
     expect(read).toHaveBeenCalledTimes(2);
   });
@@ -80,7 +85,7 @@ describe("createStoreLocalesSource", () => {
     const { get, advance } = setup(read);
 
     expect(await get()).toEqual(FALLBACK_STORE_LOCALES);
-    advance(5_001);
+    advance(LOCALES_FAILURE_TTL_MS + 1);
     expect(await get()).toEqual({ supported: ["en"], defaultLocale: "en" });
   });
 

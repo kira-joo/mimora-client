@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { sessionApi } from "@/lib/api/session-client";
 import { SessionEndpoints } from "@/lib/api/session.endpoints";
+import { SHIPMENT_TRACKING_REFRESH_MS } from "@/lib/config/refresh-intervals";
 
 /*
  * A shipment's carrier tracking — its own query, apart from the order's, so a carrier outage can never break the order
@@ -17,6 +18,7 @@ export function useShipmentTracking(orderNumber: string, token: string | undefin
     enabled,
     retry: false,
     staleTime: 60_000,
-    refetchInterval: (query) => (query.state.data?.shipment?.tracking?.status === "delivered" ? false : 300_000),
+    refetchInterval: (query) => (query.state.data?.shipment?.tracking?.status === "delivered" ? false : SHIPMENT_TRACKING_REFRESH_MS),
+    refetchIntervalInBackground: false,
   });
 }

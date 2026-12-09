@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient, keepPreviousData } from "@tansta
 import { sessionApi } from "@/lib/api/session-client";
 import { SessionEndpoints, type FulfilmentDraft } from "@/lib/api/session.endpoints";
 import type { CartView } from "@/lib/api/types";
+import { CART_STALE_MS } from "@/lib/config/refresh-intervals";
 
 /*
  * The cart is server state. Every mutation answers with the whole cart, which
@@ -14,8 +15,16 @@ import type { CartView } from "@/lib/api/types";
  */
 export const cartKeys = { cart: ["cart"] as const, quote: ["cart", "quote"] as const };
 
-export function useCart() {
-  return useQuery({ queryKey: cartKeys.cart, queryFn: () => sessionApi().request(SessionEndpoints.cart), staleTime: 0 });
+/**
+ * Fresh for `CART_STALE_MS`: the header badge mounts on every page and must not re-read the cart each time. Every
+ * mutation answers with the whole cart and replaces the cached one (see `useCartMutation`, `useUpdateLine`,
+ * `useRemoveLine`), sign-in invalidates everything, and checkout removes the cart on success.
+ *
+ * The cart and checkout pages show what the customer is about to pay for, so they pass `refetchOnMount: "always"`
+ * to read the cart again whenever they open, however recently it was fetched.
+ */
+export function useCart(options: { refetchOnMount?: boolean | "always" } = {}) {
+  return useQuery({ queryKey: cartKeys.cart, queryFn: () => sessionApi().request(SessionEndpoints.cart), staleTime: CART_STALE_MS, refetchOnMount: options.refetchOnMount ?? true });
 }
 
 /** Total units in the cart, for the header badge. */

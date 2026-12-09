@@ -68,10 +68,19 @@ async function readStoreProfile() {
 
 let warned = false;
 
+/**
+ * Every request passes the proxy, so this read is the most-called backend endpoint in the app: each server instance
+ * asks once per `LOCALES_TTL_MS`. A locale change the owner saves therefore reaches the proxy within 10 minutes
+ * (pages already re-render on their own tags immediately). A failed read is retried after `LOCALES_FAILURE_TTL_MS`
+ * while the last good answer keeps serving. Raise the success TTL further if traffic grows.
+ */
+export const LOCALES_TTL_MS = 600_000;
+export const LOCALES_FAILURE_TTL_MS = 60_000;
+
 export const getStoreLocales = createStoreLocalesSource({
   readProfile: readStoreProfile,
-  ttlMs: 30_000,
-  failureTtlMs: 5_000,
+  ttlMs: LOCALES_TTL_MS,
+  failureTtlMs: LOCALES_FAILURE_TTL_MS,
   onFailure: (error) => {
     // Once per process: a dead backend must be visible, not spam every request.
     if (warned) return;

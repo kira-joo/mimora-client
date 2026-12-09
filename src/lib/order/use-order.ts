@@ -3,12 +3,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { newIdempotencyKey, sessionApi } from "@/lib/api/session-client";
 import { SessionEndpoints } from "@/lib/api/session.endpoints";
+import { ORDER_REFRESH_MS } from "@/lib/config/refresh-intervals";
 
 /*
  * One order, live. A guest reaches it with the order's access token (the
  * tracking link, D-9); a customer by their session. The token travels to this
  * origin as a request header — the BFF forwards it as `x-order-access-token`.
- * Polled while the tab is open (MDS §14 — tracking is polled, not pushed).
+ * Polled every `ORDER_REFRESH_MS` while the tab is visible (MDS §14 — tracking is polled, not pushed).
  */
 const tokenHeaders = (token?: string | null) => (token ? { "x-order-access-token": token } : undefined);
 export const orderKey = (orderNumber: string) => ["order", orderNumber] as const;
@@ -18,7 +19,8 @@ export function useOrder(orderNumber: string, token?: string | null) {
     queryKey: orderKey(orderNumber),
     enabled: token !== null,
     queryFn: () => sessionApi().request(SessionEndpoints.order, { params: { orderNumber }, headers: tokenHeaders(token) }),
-    refetchInterval: 60_000,
+    refetchInterval: ORDER_REFRESH_MS,
+    refetchIntervalInBackground: false,
     retry: false,
   });
 }

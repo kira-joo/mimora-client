@@ -6,6 +6,8 @@
  * knowledge (workspace CLAUDE.md), so the backend and this app each own a copy
  * and the contract test pins this one to the literal strings.
  *
+ * Besides these, the backend publishes one tag per product (`PRODUCT:<x>`, see `productTag`).
+ *
  * NOTE — these are the tags that are actually EMITTED, not the backend's own
  * `CacheTag` const, which also lists THEME, REVIEWS, VARIANTS and FULFILMENT
  * and lacks seven that are emitted. A read tagged THEME would never be
@@ -19,7 +21,10 @@ export const CacheTag = {
   CATEGORIES: "CATEGORIES",
   COLLECTIONS: "COLLECTIONS",
   BRANDS: "BRANDS",
+  /** Product lists, facets and the product-slug list. */
   PRODUCTS: "PRODUCTS",
+  /** Every product page's data (detail, reviews, related rail) — published on catalog-wide changes. */
+  PRODUCT_DETAILS: "PRODUCT_DETAILS",
   SIZE_GUIDES: "SIZE_GUIDES",
   PROMOTIONS: "PROMOTIONS",
   FULFILMENT_SETTINGS: "FULFILMENT_SETTINGS",
@@ -33,14 +38,10 @@ export type CacheTag = (typeof CacheTag)[keyof typeof CacheTag];
 
 const KNOWN = new Set<string>(Object.values(CacheTag));
 
-export function isKnownCacheTag(tag: string): tag is CacheTag {
-  return KNOWN.has(tag);
-}
+/** `PRODUCT:<slug>` for a plain slug, `PRODUCT:#<32 hex of sha256>` for any other — the backend's `productTag` (tags are capped at 256 chars and must be plain). */
+const PRODUCT_TAG = /^PRODUCT:(#[0-9a-f]{32}|[a-z0-9][a-z0-9-]{0,199})$/;
 
-/**
- * A safety net under tag invalidation, never a substitute for it: a missed
- * webhook (backend down, secret rotated) heals within this window instead of
- * serving stale content forever, and a page degraded at build time (D-15 —
- * backend unreachable) is re-rendered from the real data within it.
- */
-export const CATALOG_REVALIDATE_SECONDS = 300;
+/** The fixed vocabulary, or one per-product tag. */
+export function isKnownCacheTag(tag: string): boolean {
+  return KNOWN.has(tag) || PRODUCT_TAG.test(tag);
+}

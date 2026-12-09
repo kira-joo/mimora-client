@@ -7,8 +7,8 @@ import { loadPromotionBadges } from "@/lib/catalog/promotion-badges";
 import { HomeSectionView, type HomeData } from "@/components/home/sections";
 import { railQuery } from "@/lib/home/rail-query";
 
-// = CATALOG_REVALIDATE_SECONDS (lib/cache/cache-tag.ts). Segment config must be a literal, so it is repeated here.
-export const revalidate = 300;
+// = CATALOG_LIVE_SECONDS (lib/cache/cache-policy.ts); segment config must be a literal — cache-policy.test.ts keeps them equal.
+export const revalidate = 120;
 
 /**
  * Home — the merchant's published sections, in their order (MDS §6.1). Every

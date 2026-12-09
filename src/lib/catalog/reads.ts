@@ -3,8 +3,9 @@ import { cache } from "react";
 import { classifyApiError } from "@kira-joo/frontend-toolkit-core/server";
 import { storefrontApi } from "../api/storefront-client";
 import { StorefrontEndpoints as E, type ProductListQuery } from "../api/storefront.endpoints";
-import { CATALOG_REVALIDATE_SECONDS, CacheTag } from "../cache/cache-tag";
-import { MAX_PAGE_SIZE, fetchAllPages } from "./paging";
+import { CacheTag } from "../cache/cache-tag";
+import { CATALOG_LIVE_SECONDS, CONTENT_SAFETY_NET_SECONDS, SCHEDULED_CONTENT_SECONDS } from "../cache/cache-policy";
+import { productTag } from "../cache/product-tag";
 
 /*
  * Every catalog read, with the tags the backend actually publishes for it.
@@ -34,51 +35,66 @@ async function nullableOnNotFound<T>(read: () => Promise<T>): Promise<T | null> 
   }
 }
 
-function tagged(tags: CacheTag[], revalidate = CATALOG_REVALIDATE_SECONDS) {
+/**
+ * `revalidate` is mandatory: every read picks its class from cache/cache-policy.ts
+ * (live catalog 120 s / scheduled content 300 s / safety-net 3600 s) instead of inheriting one.
+ */
+function tagged(tags: string[], revalidate: number) {
   return { transport: { next: { tags, revalidate } } };
 }
 
-export const getStoreProfile = cache(() => nullableOnNotFound(() => storefrontApi().request(E.storeProfile, tagged([CacheTag.STORE_PROFILE]))));
+export const getStoreProfile = cache(() => nullableOnNotFound(() => storefrontApi().request(E.storeProfile, tagged([CacheTag.STORE_PROFILE], CONTENT_SAFETY_NET_SECONDS))));
 /** The theme-save route publishes STORE_PROFILE — there is no THEME tag on the wire. */
-export const getTheme = cache(() => nullableOnNotFound(() => storefrontApi().request(E.theme, tagged([CacheTag.STORE_PROFILE]))));
+export const getTheme = cache(() => nullableOnNotFound(() => storefrontApi().request(E.theme, tagged([CacheTag.STORE_PROFILE], CONTENT_SAFETY_NET_SECONDS))));
 
 export const getContent = cache(() =>
-  storefrontApi().request(E.content, tagged([CacheTag.CONTENT, CacheTag.CATEGORIES, CacheTag.COLLECTIONS, CacheTag.PAGES, CacheTag.STORE_PROFILE]))
+  storefrontApi().request(E.content, tagged([CacheTag.CONTENT, CacheTag.CATEGORIES, CacheTag.COLLECTIONS, CacheTag.PAGES, CacheTag.STORE_PROFILE], SCHEDULED_CONTENT_SECONDS))
 );
 
-export const getCategories = cache(() => storefrontApi().request(E.categories, tagged([CacheTag.CATEGORIES])));
-export const getCollections = cache(() => storefrontApi().request(E.collections, tagged([CacheTag.COLLECTIONS])));
-export const getBrands = cache(() => storefrontApi().request(E.brands, tagged([CacheTag.BRANDS])));
+export const getCategories = cache(() => storefrontApi().request(E.categories, tagged([CacheTag.CATEGORIES], CONTENT_SAFETY_NET_SECONDS)));
+export const getCollections = cache(() => storefrontApi().request(E.collections, tagged([CacheTag.COLLECTIONS], CONTENT_SAFETY_NET_SECONDS)));
+export const getBrands = cache(() => storefrontApi().request(E.brands, tagged([CacheTag.BRANDS], CONTENT_SAFETY_NET_SECONDS)));
 
-export const listProducts = cache((query: ProductListQuery) => storefrontApi().request(E.products, { query, ...tagged([CacheTag.PRODUCTS, CacheTag.CATEGORIES, CacheTag.COLLECTIONS]) }));
+export const listProducts = cache((query: ProductListQuery) => storefrontApi().request(E.products, { query, ...tagged([CacheTag.PRODUCTS, CacheTag.CATEGORIES, CacheTag.COLLECTIONS], CATALOG_LIVE_SECONDS) }));
+
 /**
- * EVERY published product, a page at a time (no first-page cap) — for the
- * sitemap and the product pages' `generateStaticParams`. Rejects on a failed
- * page; callers wrap it in `orNull` (D-15) so an unreachable backend means "no
- * list", never a silently partial one or a failed build.
+ * The product page's "related" rail: the same endpoint and query shape as a category listing, but tagged
+ * PRODUCT_DETAILS only — NOT PRODUCTS — so editing ONE product (which publishes PRODUCTS + that product's tag) does not
+ * regenerate every product page, only the lists. The cost is that a rail can show a sibling's old name or price until the next
+ * catalog-wide change or the live window (120 s) passes.
+ *
+ * Its URL must stay distinct from every `listProducts` call elsewhere (home rails use limit 10, listings 24): the
+ * Data Cache keys on URL, and two reads sharing one key would also share one tag set.
  */
-export const listAllProducts = cache(() =>
-  fetchAllPages((page) => listProducts({ page, limit: MAX_PAGE_SIZE }), {
-    onTruncated: (totalPages, maxPages) => console.error(`[catalog] product walk stopped at ${maxPages} of ${totalPages} pages — the sitemap and prebuilt product pages cover only the first ${maxPages * MAX_PAGE_SIZE} products.`),
-  })
+export const RELATED_PRODUCTS_LIMIT = 8;
+export const listRelatedProducts = cache((categoryId: string) =>
+  storefrontApi().request(E.products, { query: { categoryId, limit: RELATED_PRODUCTS_LIMIT }, ...tagged([CacheTag.PRODUCT_DETAILS], CATALOG_LIVE_SECONDS) })
 );
-export const getProductDetail = cache((slug: string) => nullableOnNotFound(() => storefrontApi().request(E.productDetail, { params: { slug }, ...tagged([CacheTag.PRODUCTS]) })));
+
+/**
+ * Every published product's slug and update time — a single lean read for the sitemap, `generateStaticParams`, and the product
+ * page's unknown-slug short-circuit. Rejects on failure; callers wrap it in `orNull` (D-15) so an unreachable backend means
+ * "no list", never a failed build.
+ */
+export const listProductSlugs = cache(async () => (await storefrontApi().request(E.productSlugs, tagged([CacheTag.PRODUCTS], CONTENT_SAFETY_NET_SECONDS))).data);
+
+export const getProductDetail = cache((slug: string) => nullableOnNotFound(() => storefrontApi().request(E.productDetail, { params: { slug }, ...tagged([CacheTag.PRODUCT_DETAILS, productTag(slug)], CATALOG_LIVE_SECONDS) })));
 export const getFacets = cache((scope: { categoryId?: string; collectionId?: string; search?: string } = {}) =>
-  storefrontApi().request(E.facets, { query: Object.fromEntries(Object.entries(scope).filter(([, value]) => value)), ...tagged([CacheTag.PRODUCTS, CacheTag.CATEGORIES]) })
+  storefrontApi().request(E.facets, { query: Object.fromEntries(Object.entries(scope).filter(([, value]) => value)), ...tagged([CacheTag.PRODUCTS, CacheTag.CATEGORIES], CATALOG_LIVE_SECONDS) })
 );
-export const getSizeGuide = cache((id: string) => nullableOnNotFound(() => storefrontApi().request(E.sizeGuide, { params: { id }, ...tagged([CacheTag.SIZE_GUIDES]) })));
-/** Review moderation publishes PRODUCTS (it recomputes the rating rollup). */
-export const getReviews = cache((productId: string, page = 1) => storefrontApi().request(E.reviews, { params: { productId }, query: { page, limit: 10 }, ...tagged([CacheTag.PRODUCTS]) }));
-export const getPage = cache((slug: string) => nullableOnNotFound(() => storefrontApi().request(E.page, { params: { slug }, ...tagged([CacheTag.PAGES]) })));
+export const getSizeGuide = cache((id: string) => nullableOnNotFound(() => storefrontApi().request(E.sizeGuide, { params: { id }, ...tagged([CacheTag.SIZE_GUIDES], CONTENT_SAFETY_NET_SECONDS) })));
+/** Review moderation recomputes the product's rating rollup, so reviews carry the same tags as the product page that shows them — hence the slug. */
+export const getReviews = cache((productId: string, slug: string, page = 1) => storefrontApi().request(E.reviews, { params: { productId }, query: { page, limit: 10 }, ...tagged([CacheTag.PRODUCT_DETAILS, productTag(slug)], CONTENT_SAFETY_NET_SECONDS) }));
+export const getPage = cache((slug: string) => nullableOnNotFound(() => storefrontApi().request(E.page, { params: { slug }, ...tagged([CacheTag.PAGES], CONTENT_SAFETY_NET_SECONDS) })));
 
 /** Automatic promotions only — a coded one is never listed by the backend. `PROMOTIONS` is what the admin routes publish. */
-export const getActivePromotions = cache(() => storefrontApi().request(E.activePromotions, tagged([CacheTag.PROMOTIONS])));
+export const getActivePromotions = cache(() => storefrontApi().request(E.activePromotions, tagged([CacheTag.PROMOTIONS], CATALOG_LIVE_SECONDS)));
 
-export const getFulfilmentSettings = cache(() => nullableOnNotFound(() => storefrontApi().request(E.fulfilmentSettings, tagged([CacheTag.FULFILMENT_SETTINGS]))));
-export const getPaymentMethods = cache(() => storefrontApi().request(E.paymentMethods, tagged([CacheTag.PAYMENT_SETTINGS])));
-export const getDeliveryZones = cache(() => storefrontApi().request(E.deliveryZones, tagged([CacheTag.DELIVERY_ZONES])));
-export const getPickupLocations = cache(() => storefrontApi().request(E.pickupLocations, tagged([CacheTag.PICKUP_LOCATIONS])));
-export const getOperatingHours = cache(() => storefrontApi().request(E.operatingHours, tagged([CacheTag.OPERATING_HOURS])));
+export const getFulfilmentSettings = cache(() => nullableOnNotFound(() => storefrontApi().request(E.fulfilmentSettings, tagged([CacheTag.FULFILMENT_SETTINGS], CONTENT_SAFETY_NET_SECONDS))));
+export const getPaymentMethods = cache(() => storefrontApi().request(E.paymentMethods, tagged([CacheTag.PAYMENT_SETTINGS], CONTENT_SAFETY_NET_SECONDS)));
+export const getDeliveryZones = cache(() => storefrontApi().request(E.deliveryZones, tagged([CacheTag.DELIVERY_ZONES], CONTENT_SAFETY_NET_SECONDS)));
+export const getPickupLocations = cache(() => storefrontApi().request(E.pickupLocations, tagged([CacheTag.PICKUP_LOCATIONS], CONTENT_SAFETY_NET_SECONDS)));
+export const getOperatingHours = cache(() => storefrontApi().request(E.operatingHours, tagged([CacheTag.OPERATING_HOURS], CONTENT_SAFETY_NET_SECONDS)));
 
 /**
  * D-15 — a catalog read that fails must not fail the build or the page. Used

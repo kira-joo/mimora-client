@@ -241,6 +241,12 @@ export interface IncludedProductItem {
   images: ImageAsset[];
 }
 
+/** One row of `GET /api/storefront/product-slugs`: a published product's slug and last update (ISO). */
+export interface ProductSlug {
+  slug: string;
+  updatedAt: string;
+}
+
 export interface ProductDetail {
   product: Product;
   variants: MatrixVariant[];

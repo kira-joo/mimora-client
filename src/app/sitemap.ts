@@ -1,16 +1,15 @@
 import type { MetadataRoute } from "next";
 import { siteOrigin } from "@/lib/config/site-origin";
 import { resolveStoreLocales } from "@/i18n/store-locales";
-import { getBrands, getCategories, getCollections, getContent, getStoreProfile, listAllProducts, orNull } from "@/lib/catalog/reads";
+import { getBrands, getCategories, getCollections, getContent, getStoreProfile, listProductSlugs, orNull } from "@/lib/catalog/reads";
 import { contentPageSlugs, sitemapEntries, sitemapPaths } from "@/lib/catalog/sitemap";
 
-// = CATALOG_REVALIDATE_SECONDS; segment config must be a literal.
-export const revalidate = 300;
+// = CONTENT_SAFETY_NET_SECONDS (lib/cache/cache-policy.ts); segment config must be a literal — cache-policy.test.ts keeps them equal.
+export const revalidate = 3600;
 
 /**
  * Generated from the catalog (MDS §21): every indexable route, in both locales,
- * with hreflang alternates — EVERY product (the walk pages through the whole
- * catalogue), the brand pages, and the content pages the store actually links
+ * with hreflang alternates — EVERY product (one lean slug read), the brand pages, and the content pages the store actually links
  * (read from its own content, so an unpublished page is never listed). Filtered
  * listings are deliberately absent — they are `noindex`. The origin is this
  * deployment's own (SITE_URL), never a constant. D-15: a read that fails leaves
@@ -23,7 +22,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     orNull(getCategories, "categories"),
     orNull(getCollections, "collections"),
     orNull(getBrands, "brands"),
-    orNull(listAllProducts, "all products (sitemap)"),
+    orNull(listProductSlugs, "product slugs (sitemap)"),
     orNull(getContent, "storefront content (sitemap)"),
   ]);
   if (!profile || !origin) return [];

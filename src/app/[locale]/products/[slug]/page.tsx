@@ -14,7 +14,8 @@ import { productTrail } from "@/lib/catalog/breadcrumbs";
 import { toCardProduct } from "@/lib/catalog/card-model";
 import { loadPromotionBadges } from "@/lib/catalog/promotion-badges";
 import { promotionFor } from "@/lib/catalog/promotions";
-import { getBrands, getCategories, getDeliveryZones, getFulfilmentSettings, getPaymentMethods, getProductDetail, getReviews, getSizeGuide, getStoreProfile, listAllProducts, listProducts, orNull } from "@/lib/catalog/reads";
+import { getBrands, getCategories, getDeliveryZones, getFulfilmentSettings, getPaymentMethods, getProductDetail, getReviews, getSizeGuide, getStoreProfile, listProductSlugs, listRelatedProducts, orNull } from "@/lib/catalog/reads";
+import { catalogSlug } from "@/lib/catalog/product-slug";
 import { selectRelated } from "@/lib/catalog/related";
 import { siteOrigin } from "@/lib/config/site-origin";
 import { absoluteUrl, breadcrumbListJsonLd, productJsonLd } from "@/lib/seo/structured-data";
@@ -23,8 +24,8 @@ import { storeAlternates } from "@/lib/seo/alternates";
 import { formatNumber, localized } from "@/lib/format/numerals";
 import { storeTimeZone } from "@/lib/config/startup-check";
 
-// = CATALOG_REVALIDATE_SECONDS; segment config must be a literal.
-export const revalidate = 300;
+// = CATALOG_LIVE_SECONDS (lib/cache/cache-policy.ts); segment config must be a literal — cache-policy.test.ts keeps them equal.
+export const revalidate = 120;
 
 type Props = { params: Promise<{ locale: string; slug: string }> };
 
@@ -35,14 +36,26 @@ type Props = { params: Promise<{ locale: string; slug: string }> };
  * never a failed build.
  */
 export async function generateStaticParams() {
-  // Every product, not the first page of them (a catalogue past 100 would otherwise render its tail on first request).
-  const products = await orNull(listAllProducts, "product slugs");
+  // Every product (one lean read), not the first page of them.
+  const products = await orNull(listProductSlugs, "product slugs");
   return routing.locales.flatMap((locale) => (products ?? []).map((product) => ({ locale, slug: product.slug })));
 }
 
+/**
+ * A slug the store does not publish is a 404 without a detail read, so a bot probing random slugs costs no backend
+ * call. Only when the slug list LOADED and lacks the slug; a failed list falls back to asking the backend, as before.
+ * The list carries the PRODUCTS tag, which every product create/edit publishes, so a new product is known at once.
+ */
+async function isKnownSlug(slug: string): Promise<boolean> {
+  const slugs = await orNull(listProductSlugs, "product slugs (existence check)");
+  return !slugs || slugs.some((entry) => entry.slug === slug);
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { locale, slug } = await params;
+  const { locale, slug: routeSlug } = await params;
   if (!isLocale(locale)) return {};
+  const slug = catalogSlug(routeSlug);
+  if (!(await isKnownSlug(slug))) notFound();
   const detail = await orNull(() => getProductDetail(slug), "product (metadata)");
   if (!detail) return {};
   const { product } = detail;
@@ -51,18 +64,20 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: localized(product.seoTitle, locale) || localized(product.name, locale),
     description: localized(product.seoDescription, locale) || localized(product.description, locale).slice(0, 160),
-    alternates: { canonical: `/${locale}/products/${slug}`, languages: await storeAlternates(`/products/${slug}`) },
+    alternates: { canonical: `/${locale}/products/${routeSlug}`, languages: await storeAlternates(`/products/${routeSlug}`) },
   };
 }
 
 /** Product detail (MDS §6.3, §10) — the most important screen. ISR for content and price; availability is live in the buy box. */
 export default async function ProductPage({ params }: Props) {
-  const { locale: raw, slug } = await params;
+  const { locale: raw, slug: routeSlug } = await params;
   if (!isLocale(raw)) notFound();
+  const slug = catalogSlug(routeSlug);
   const locale: Locale = raw;
   setRequestLocale(locale);
   const t = await getTranslations("common");
 
+  if (!(await isKnownSlug(slug))) notFound();
   const detail = await getProductDetail(slug);
   if (!detail) notFound();
   const { product, variants } = detail;
@@ -84,9 +99,9 @@ export default async function ProductPage({ params }: Props) {
     orNull(getFulfilmentSettings, "fulfilment settings"),
     orNull(getDeliveryZones, "delivery zones"),
     orNull(getPaymentMethods, "payment methods"),
-    orNull(() => getReviews(product._id), "reviews"),
+    orNull(() => getReviews(product._id, product.slug), "reviews"),
     product.sizeGuide ? orNull(() => getSizeGuide(product.sizeGuide!), "size guide") : Promise.resolve(null),
-    product.categoryId ? orNull(() => listProducts({ categoryId: product.categoryId, limit: 8 }), "related") : Promise.resolve(null),
+    product.categoryId ? orNull(() => listRelatedProducts(product.categoryId!), "related") : Promise.resolve(null),
   ]);
 
   const name = localized(product.name, locale);

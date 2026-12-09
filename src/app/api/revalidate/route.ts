@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { isKnownCacheTag } from "@/lib/cache/cache-tag";
+import { revalidationProfileFor } from "@/lib/cache/revalidation-profile";
 import { revalidateSecret } from "@/lib/config/server-env";
 
 export const dynamic = "force-dynamic";
@@ -21,8 +22,12 @@ export const dynamic = "force-dynamic";
  * - Only this app's known tags are honoured; an unknown one is logged loudly —
  *   it means the two vocabularies drifted, whose symptom is content that never
  *   updates.
- * - `{ expire: 0 }`, not `"max"`: with stale-while-revalidate the first
- *   request after a price change would still be served the OLD price.
+ * - The profile is per tag (lib/cache/revalidation-profile.ts): non-price content
+ *   (content, pages, categories, collections, brands, size guides, hours) is
+ *   stale-while-revalidate `"max"` — nobody waits on the backend after an edit; every
+ *   price- or purchase-bearing tag is `{ expire: 0 }`, because with
+ *   stale-while-revalidate the first request after a price change would still be
+ *   served the OLD price.
  */
 function authorised(request: Request): boolean {
   const expected = revalidateSecret();
@@ -42,7 +47,7 @@ export async function POST(request: Request) {
 
   const unknown: string[] = [];
   for (const tag of tags) {
-    if (isKnownCacheTag(tag)) revalidateTag(tag, { expire: 0 });
+    if (isKnownCacheTag(tag)) revalidateTag(tag, revalidationProfileFor(tag));
     else unknown.push(tag);
   }
   if (unknown.length > 0) {

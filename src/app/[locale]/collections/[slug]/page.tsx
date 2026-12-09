@@ -1,7 +1,7 @@
 import { ScopePage, scopeMetadata, scopeStaticParams } from "@/components/listing/scope-page";
 
-// = CATALOG_REVALIDATE_SECONDS; segment config must be a literal.
-export const revalidate = 300;
+// = CATALOG_LIVE_SECONDS (lib/cache/cache-policy.ts); segment config must be a literal — cache-policy.test.ts keeps them equal.
+export const revalidate = 120;
 
 export function generateStaticParams() {
   return scopeStaticParams("collection");

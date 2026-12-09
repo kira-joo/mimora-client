@@ -84,10 +84,10 @@ describe("orNull catalog reads (D-15) on an identity failure", () => {
     ["non-2xx", async () => json({}, 503)],
   ])("%s: degrades to the absent state, logs, and requests no catalog data", async (_label, answer) => {
     identity = answer as () => Promise<Response>;
-    const { orNull, getCategories, listAllProducts } = await import("../catalog/reads");
+    const { orNull, getCategories, listProductSlugs } = await import("../catalog/reads");
 
     await expect(orNull(() => getCategories(), "categories")).resolves.toBeNull();
-    await expect(orNull(() => listAllProducts(), "sitemap products")).resolves.toBeNull();
+    await expect(orNull(() => listProductSlugs(), "product slugs")).resolves.toBeNull();
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining("[catalog] categories failed"));
     expect(catalogCalls()).toHaveLength(0);
   });

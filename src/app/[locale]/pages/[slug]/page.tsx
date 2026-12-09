@@ -10,7 +10,7 @@ import { getContent, getPage, orNull } from "@/lib/catalog/reads";
 import { storeAlternates } from "@/lib/seo/alternates";
 import { localized } from "@/lib/format/numerals";
 
-// = CATALOG_REVALIDATE_SECONDS; segment config must be a literal.
+// = SCHEDULED_CONTENT_SECONDS (lib/cache/cache-policy.ts); segment config must be a literal — cache-policy.test.ts keeps them equal.
 export const revalidate = 300;
 
 /** The legal pages always exist (legal-and-consent.md); the rest come from the merchant's navigation. */

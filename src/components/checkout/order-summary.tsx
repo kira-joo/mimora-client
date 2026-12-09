@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { CloudImage } from "@/components/ui/cloud-image";
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -27,7 +27,7 @@ export function SummaryBody({ quote, taxMode }: { quote: Quote; taxMode: TaxMode
           .map((line) => (
             <li key={line.lineId} className="flex items-center gap-3">
               <div className="media relative w-14 flex-none overflow-visible" style={{ aspectRatio: "4 / 5" }}>
-                {line.image?.secureUrl ? <Image src={line.image.secureUrl} alt="" fill sizes="56px" className="object-cover" /> : null}
+                {line.image?.secureUrl ? <CloudImage src={line.image.secureUrl} alt="" fill sizes="56px" className="object-cover" /> : null}
                 <span className="tabular absolute -end-1.5 -top-1.5 z-10 min-w-5 rounded-full bg-ink px-1 text-center text-[0.6875rem] font-semibold leading-5 text-canvas">{formatNumber(locale, line.quantity)}</span>
               </div>
               <div className="flex min-w-0 flex-1 flex-col">

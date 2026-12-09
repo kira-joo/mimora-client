@@ -38,7 +38,7 @@ export function CartView({ mayHaveCart = true, canCheckout = true, taxMode = nul
   const t = useTranslations("common");
   const currency = useCurrency();
   const dock = useFloatingDock();
-  const cart = useCart();
+  const cart = useCart({ refetchOnMount: "always" });
   const quote = useQuote(true);
   const updateLine = useUpdateLine();
   const removeLine = useRemoveLine();

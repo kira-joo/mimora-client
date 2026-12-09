@@ -1,6 +1,6 @@
 import { cn } from "@kira-joo/frontend-toolkit-tailwind/server";
 import { Cake, Flower2, Gift, Heart, HeartHandshake, House, PartyPopper, Sparkles, Users, type LucideIcon } from "lucide-react";
-import Image from "next/image";
+import { CloudImage } from "@/components/ui/cloud-image";
 import { Reveal } from "@/components/ui/reveal";
 import { Link } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
@@ -28,7 +28,7 @@ const OCCASION_ICONS: LucideIcon[] = [Gift, Cake, PartyPopper, Heart, Flower2, H
  */
 export function CollectionIcon({ icon, fallback: Fallback, className, strokeClassName }: { icon?: ImageAsset; fallback: LucideIcon; className: string; strokeClassName: string }) {
   if (icon?.secureUrl) {
-    return <Image src={icon.secureUrl} alt="" aria-hidden="true" width={icon.width ?? 96} height={icon.height ?? 96} sizes="48px" className={cn(className, "object-contain")} />;
+    return <CloudImage src={icon.secureUrl} alt="" aria-hidden="true" width={icon.width ?? 96} height={icon.height ?? 96} sizes="48px" className={cn(className, "object-contain")} />;
   }
   return <Fallback className={cn(className, strokeClassName, "text-ornament")} aria-hidden="true" />;
 }

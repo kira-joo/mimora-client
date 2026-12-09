@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { CloudImage } from "@/components/ui/cloud-image";
 import { ArrowLeft } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
@@ -124,7 +124,7 @@ function CategoryPicture({ picture, frame, sizes }: { picture: Picture; frame: "
       // artwork, not that margin, fills the card; at those sizes every file's artwork stays inside its card/panel.
       <span className={`relative flex min-h-0 items-center justify-center ${box} ${frame === "panel" ? "bg-blush-soft p-[4%]" : ""}`}>
         <span aria-hidden="true" className={frame === "arch" ? "absolute inset-x-0 top-[2%] aspect-square rounded-full bg-surface/70" : "absolute left-1/2 top-1/2 h-full aspect-square -translate-x-1/2 -translate-y-1/2 rounded-full bg-surface/70"} />
-        <Image
+        <CloudImage
           src={picture.src}
           width={picture.width}
           height={picture.height}
@@ -139,7 +139,7 @@ function CategoryPicture({ picture, frame, sizes }: { picture: Picture; frame: "
   return (
     <span className={frame === "arch" ? `relative block overflow-hidden rounded-t-[999px] rounded-b-[0.625rem] bg-panel ring-2 ring-surface ${box}` : `media block ${box}`}>
       {picture ? (
-        <Image
+        <CloudImage
           src={picture.image.secureUrl}
           alt=""
           fill

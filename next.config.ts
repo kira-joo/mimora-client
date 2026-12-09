@@ -10,8 +10,18 @@ const nextConfig: NextConfig = {
     agentUpgrade: "security",
   },
   images: {
-    // Merchant media lives on the backend's image provider (ImageAsset.provider "cloudinary").
-    remotePatterns: [{ protocol: "https", hostname: "res.cloudinary.com" }],
+    /*
+     * Merchant photographs live on Cloudinary and are delivered by `cloudinaryLoader` straight from its CDN (every one goes
+     * through `<CloudImage>`; a test pins that). There is DELIBERATELY no `remotePatterns`: no remote URL can reach
+     * Vercel's optimiser, so a stray remote `<Image>` fails loudly in development instead of billing a second transformation.
+     *
+     * What remains on the optimiser is the app's own static, content-hashed assets (hero banners, wordmark): they never
+     * change under a given URL, so they are cached for 31 days. The size lists are trimmed to the breakpoints the layouts
+     * actually use — each extra width is another variant to generate (here) and to fetch (Cloudinary).
+     */
+    minimumCacheTTL: 2_678_400,
+    deviceSizes: [640, 828, 1080, 1280, 1920],
+    imageSizes: [64, 96, 128, 256, 384],
   },
 };
 

@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { CloudImage } from "@/components/ui/cloud-image";
 import { useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useLocale, useTranslations } from "next-intl";
@@ -66,7 +66,7 @@ export function Gallery({ images }: { images: GalleryImage[] }) {
           {images.map((image, i) => (
             <li key={image.src} className="w-full flex-none snap-center" aria-label={t("imageOf", { i: formatNumber(locale, i + 1), n: formatNumber(locale, images.length) })}>
               <div className="media" style={{ aspectRatio }}>
-                <Image src={image.src} alt={image.alt} fill priority={i === 0} sizes="100vw" className="object-contain" />
+                <CloudImage src={image.src} alt={image.alt} fill priority={i === 0} sizes="100vw" className="object-contain" />
               </div>
             </li>
           ))}
@@ -84,7 +84,7 @@ export function Gallery({ images }: { images: GalleryImage[] }) {
         <div className="media" style={{ aspectRatio }}>
           <AnimatePresence initial={false} mode="popLayout">
             <motion.div key={current?.src} className="absolute inset-0" initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={reduce ? undefined : { opacity: 0 }} transition={{ duration: MOTION.standard, ease: MOTION.easeStandard }}>
-              {current ? <Image src={current.src} alt={current.alt} fill priority sizes="(min-width: 1024px) 55vw, 100vw" className="object-contain" /> : null}
+              {current ? <CloudImage src={current.src} alt={current.alt} fill priority sizes="(min-width: 1024px) 55vw, 100vw" className="object-contain" /> : null}
             </motion.div>
           </AnimatePresence>
         </div>
@@ -100,7 +100,7 @@ export function Gallery({ images }: { images: GalleryImage[] }) {
                   className={cn("media block w-full outline-offset-2", i === index && "outline-2 outline-ink outline")}
                   style={{ aspectRatio: "4 / 5" }}
                 >
-                  <Image src={image.src} alt="" fill sizes="80px" className="object-cover" />
+                  <CloudImage src={image.src} alt="" fill sizes="80px" className="object-cover" />
                 </button>
               </li>
             ))}

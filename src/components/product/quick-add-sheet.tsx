@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { CloudImage } from "@/components/ui/cloud-image";
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
@@ -106,7 +106,7 @@ export function QuickAddSheet({ product, open, onClose }: { product: CardProduct
       <div className="flex flex-col gap-6">
         <div className="flex gap-4">
           <div className="media w-20 flex-none sm:w-24" style={{ aspectRatio: "4 / 5" }}>
-            {product.images[0] ? <Image src={product.images[0].src} alt="" fill sizes="96px" className="object-cover" /> : null}
+            {product.images[0] ? <CloudImage src={product.images[0].src} alt="" fill sizes="96px" className="object-cover" /> : null}
           </div>
           <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
             {product.category ? <span className="t-label text-support">{product.category}</span> : null}

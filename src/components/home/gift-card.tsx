@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { CloudImage } from "@/components/ui/cloud-image";
 import { Check, ShoppingBag } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { cn } from "@kira-joo/frontend-toolkit-tailwind/server";
@@ -28,7 +28,7 @@ export function GiftCard({ product, sizes, priority }: { product: CardProduct; s
       <div className="relative">
         <div className="media aspect-[4/3] rounded-[calc(var(--sf-radius-card)-0.625rem)]">
           {product.images[0] ? (
-            <Image
+            <CloudImage
               src={product.images[0].src}
               alt=""
               fill

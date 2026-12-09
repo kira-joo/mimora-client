@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { CloudImage } from "@/components/ui/cloud-image";
 import { CircleAlert, Minus, Plus, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
@@ -23,7 +23,7 @@ export function CartLine({ line, quantity, price, onQuantity, onRemove, compact 
   return (
     <li className={compact ? "flex gap-3 py-4" : "flex gap-4 py-5"}>
       <Link href={href} className={compact ? "media w-20 flex-none" : "media w-24 flex-none sm:w-28"} style={{ aspectRatio: "4 / 5" }} tabIndex={-1} aria-hidden="true">
-        {line.image?.secureUrl ? <Image src={line.image.secureUrl} alt="" fill sizes={compact ? "80px" : "112px"} className={line.available ? "object-cover" : "object-cover opacity-50"} /> : null}
+        {line.image?.secureUrl ? <CloudImage src={line.image.secureUrl} alt="" fill sizes={compact ? "80px" : "112px"} className={line.available ? "object-cover" : "object-cover opacity-50"} /> : null}
       </Link>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex items-start justify-between gap-3">

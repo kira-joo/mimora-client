@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { CloudImage } from "@/components/ui/cloud-image";
 import { cn } from "@kira-joo/frontend-toolkit-tailwind/server";
 import type { ImageAsset } from "@/lib/api/types";
 
@@ -22,7 +22,7 @@ interface StoreImageProps {
 export function StoreImage({ image, alt, ratio, sizes, priority, className, imageClassName }: StoreImageProps) {
   return (
     <div className={cn("media", className)} style={{ aspectRatio: ratio }}>
-      {image?.secureUrl ? <Image src={image.secureUrl} alt={alt} fill sizes={sizes} priority={priority} className={cn("object-cover", imageClassName)} /> : null}
+      {image?.secureUrl ? <CloudImage src={image.secureUrl} alt={alt} fill sizes={sizes} priority={priority} className={cn("object-cover", imageClassName)} /> : null}
     </div>
   );
 }

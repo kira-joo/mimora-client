@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { CloudImage } from "@/components/ui/cloud-image";
 import { Check, CircleAlert, ShoppingBag } from "lucide-react";
 import { useRef, useState, type ElementType } from "react";
 import { useLocale, useTranslations } from "next-intl";
@@ -111,7 +111,7 @@ export function ProductCard({ product, sizes = "(min-width: 1536px) 22vw, (min-w
         >
           {images.map((image, i) => (
             <Link key={image.src} href={href} tabIndex={-1} aria-hidden="true" className="relative h-full w-full flex-none snap-center">
-              <Image
+              <CloudImage
                 src={image.src}
                 alt=""
                 fill
@@ -154,7 +154,7 @@ export function ProductCard({ product, sizes = "(min-width: 1536px) 22vw, (min-w
                 )}
                 style={{ aspectRatio: "4 / 5" }}
               >
-                <Image src={image.src} alt="" fill sizes="44px" className="object-cover" />
+                <CloudImage src={image.src} alt="" fill sizes="44px" className="object-cover" />
               </button>
             </li>
           ))}

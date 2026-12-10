@@ -14,6 +14,7 @@ import { taxLine, type TaxMode } from "@/lib/checkout/tax-label";
 import { TaxAddedRow, TaxIncludesNote } from "@/components/checkout/tax-rows";
 import { formatDate, formatNumber, formatOrderNumber, formatPhone, formatPrice, localized } from "@/lib/format/numerals";
 import { isCompletedStatus, progressSteps } from "@/lib/order/order-progress";
+import { isCustomLine, lineDisplayName } from "@/lib/order/custom-line";
 import { OrderLineThumb } from "@/components/order/order-line-thumb";
 import { ShipmentTracking } from "@/components/order/shipment-tracking";
 import { newIdempotencyKey, useCancelOrder, useOrder, useUploadProof } from "@/lib/order/use-order";
@@ -177,10 +178,11 @@ export function OrderDetailView({ order, token, justPlaced, taxMode }: { order: 
           <ul className="flex flex-col gap-3">
             {order.lines.map((line) => (
               <li key={line.lineNumber} className="flex items-start gap-3 text-[0.9375rem]">
-                <OrderLineThumb imageUrl={line.imageUrl} />
+                <OrderLineThumb imageUrl={isCustomLine(line) ? undefined : line.imageUrl} />
                 <span className="min-w-0 flex-1">
-                  <span dir="auto" className="block break-words font-medium">{line.productName}</span>
-                  {line.variantDescription ? <span className="block text-[0.8125rem] text-ink-secondary">{line.variantDescription}</span> : null}
+                  <span dir="auto" className="block break-words font-medium">{lineDisplayName(line, locale)}</span>
+                  {isCustomLine(line) ? <span className="mt-0.5 inline-block border border-line-strong px-1.5 text-[0.75rem] text-ink-secondary" data-testid="custom-line-badge">{td("customItem")}</span> : null}
+                  {line.variantDescription ? <span dir="auto" className="block break-words text-[0.8125rem] text-ink-secondary">{line.variantDescription}</span> : null}
                   <span className="block text-[0.8125rem] text-ink-muted">
                     {formatNumber(locale, line.quantity)} × {price(line.unitPrice)}
                   </span>

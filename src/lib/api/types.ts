@@ -434,7 +434,7 @@ export interface OrderDetail {
   status: OrderStatus;
   paymentStatus: PaymentStatus;
   /** `orderLineId` names a line in a return; `productId` names the product in a review (B-14). */
-  lines: Array<{ lineNumber: number; orderLineId: string; productId: string | null; variantId: string; sku: string; productName: string; variantDescription: string; quantity: number; unitPrice: Money; lineTotal: Money; /** Staff's note on this item (set in the order editor); absent when none. */ note?: string; /** The product picture; absent for an older order or a product without one. */ imageUrl?: string }>;
+  lines: Array<{ lineNumber: number; orderLineId: string; productId?: string | null; variantId?: string; sku?: string; /** `"CUSTOM"` for a staff-added line that is not a catalog product (no sku, image, product or variant); absent for a catalog line. */ kind?: "CUSTOM"; /** A custom line's name in each language it was given. */ customName?: { ar?: string; en?: string }; productName: string; variantDescription: string; quantity: number; unitPrice: Money; lineTotal: Money; /** Staff's note on this item (set in the order editor); absent when none. */ note?: string; /** The product picture; absent for an older order or a product without one. */ imageUrl?: string }>;
   subtotal: Money;
   discount: Money;
   tax: Money;
@@ -486,7 +486,11 @@ export interface Invoice {
   };
   lines: Array<{
     lineNumber: number;
-    sku: string;
+    /** Absent for a custom line. */
+    sku?: string;
+    /** `"CUSTOM"` for a staff-added line that is not a catalog product; absent for a catalog line. */
+    kind?: "CUSTOM";
+    customName?: { ar?: string; en?: string };
     productName: string;
     variantDescription: string;
     quantity: number;

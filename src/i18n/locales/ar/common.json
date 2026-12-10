@@ -478,6 +478,7 @@
     "invoiceQty": "الكمية",
     "invoiceUnitPrice": "سعر الوحدة",
     "invoiceDiscount": "الخصم",
+    "customItem": "منتج مخصص",
     "invoiceAmount": "المبلغ",
     "invoiceTaxAdded": "الضريبة ({rate})",
     "invoiceTaxIncluded": "شاملة ضريبة ({rate}) بقيمة {amount}",

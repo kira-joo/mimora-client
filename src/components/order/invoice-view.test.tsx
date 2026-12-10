@@ -252,3 +252,31 @@ describe("InvoiceSheet — item notes", () => {
     expect(document.body.textContent).toMatch(/2 × .*50/);
   });
 });
+
+describe("InvoiceSheet — custom lines", () => {
+  const withCustom = (): Invoice => ({
+    ...base,
+    lines: [
+      ...base.lines,
+      { lineNumber: 2, kind: "CUSTOM", customName: { ar: "بطاقة هدية", en: "Gift card" }, productName: "Gift card", variantDescription: "For Mona", quantity: 1, unitPrice: "100", discount: "0", lineTotal: "100", note: "Wrap please" },
+    ],
+  });
+
+  it("renders an English custom line with badge, no SKU and no image", () => {
+    renderInvoice(withCustom(), "en");
+    const row = screen.getByText("Gift card").closest("tr")!;
+    expect(within(row).getByTestId("custom-line-badge")).toHaveTextContent("Custom item");
+    expect(within(row).getByText("For Mona")).toBeInTheDocument();
+    expect(within(row).getByTestId("invoice-line-note")).toHaveTextContent("Wrap please");
+    expect(row.querySelector("img")).toBeNull();
+    expect(row.querySelector("a")).toBeNull();
+    expect(row.textContent).not.toContain("undefined");
+    expect(screen.getByText("SHIRT-OLV-M")).toBeInTheDocument();
+  });
+
+  it("renders the Arabic name and badge in the Arabic invoice", () => {
+    renderInvoice(withCustom(), "ar");
+    const row = screen.getByText("بطاقة هدية").closest("tr")!;
+    expect(within(row).getByTestId("custom-line-badge")).toHaveTextContent("منتج مخصص");
+  });
+});

@@ -437,3 +437,60 @@ describe("OrderView — what happens next", () => {
     expect(screen.queryByText(enMessages.whatNextPolicyBody)).not.toBeInTheDocument();
   });
 });
+
+describe("OrderView — custom lines", () => {
+  const custom = (over: Partial<OrderDetail["lines"][number]> = {}): OrderDetail["lines"][number] => ({
+    lineNumber: 2,
+    orderLineId: "l2",
+    kind: "CUSTOM",
+    customName: { ar: "بطاقة هدية", en: "Gift card" },
+    productName: "Gift card",
+    variantDescription: "For Mona",
+    quantity: 2,
+    unitPrice: "100",
+    lineTotal: "200",
+    note: "Wrap please",
+    ...over,
+  });
+  const withCustom = (line = custom()): OrderDetail => ({ ...base, lines: [...base.lines, line] });
+
+  it("shows the English name, description, note, price, badge and no image, SKU or link", () => {
+    const { container } = renderOrder(withCustom(), "en");
+    const row = screen.getByText("Gift card").closest("li")!;
+    expect(within(row).getByTestId("custom-line-badge")).toHaveTextContent("Custom item");
+    expect(within(row).getByText("For Mona")).toBeInTheDocument();
+    expect(within(row).getByTestId("order-line-note")).toHaveTextContent("Wrap please");
+    expect(row).toHaveTextContent(money("100"));
+    expect(row).toHaveTextContent(money("200"));
+    expect(row.querySelector("img")).toBeNull();
+    expect(row.querySelector("a")).toBeNull();
+    expect(within(row).getByTestId("order-line-thumb-placeholder")).toBeInTheDocument();
+    expect(container.textContent).not.toContain("undefined");
+  });
+
+  it("uses the Arabic name and badge in the Arabic page", () => {
+    renderOrder(withCustom(), "ar");
+    const row = screen.getByText("بطاقة هدية").closest("li")!;
+    expect(within(row).getByTestId("custom-line-badge")).toHaveTextContent("منتج مخصص");
+  });
+
+  it("falls back to the other language, then to productName", () => {
+    renderOrder(withCustom(custom({ customName: { en: "Only English" }, productName: "PN" })), "ar");
+    expect(screen.getByText("Only English")).toBeInTheDocument();
+    renderOrder(withCustom(custom({ lineNumber: 3, customName: undefined, productName: "Fallback name" })), "en");
+    expect(screen.getByText("Fallback name")).toBeInTheDocument();
+  });
+
+  it("keeps a long mixed Arabic and Latin name wrapping with automatic direction", () => {
+    const name = "بطاقة هدية مخصصة جداً Premium-Gift-Card-With-An-Extremely-Long-Unbroken-Name-0123456789 للعميل";
+    renderOrder(withCustom(custom({ customName: { ar: name }, productName: name })), "ar");
+    const el = screen.getByText(name);
+    expect(el).toHaveAttribute("dir", "auto");
+    expect(el.className).toContain("break-words");
+  });
+
+  it("leaves a catalog line without a badge", () => {
+    renderOrder(base, "en");
+    expect(screen.queryByTestId("custom-line-badge")).toBeNull();
+  });
+});

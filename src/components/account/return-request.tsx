@@ -1,5 +1,6 @@
 "use client";
 
+import { isCustomLine } from "@/lib/order/custom-line";
 import { useState } from "react";
 import { CheckCircle2, CircleAlert } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -43,7 +44,8 @@ export function ReturnRequest({ orderNumber }: { orderNumber: string }) {
 
   // Completed means delivered, or collected for a pickup.
   if (!order.data || !isCompletedStatus(order.data.status)) return null;
-  const lines = order.data.lines;
+  // A custom (staff-added) line is not a catalog product and is never returnable.
+  const lines = order.data.lines.filter((line) => !isCustomLine(line));
   const selected = Object.keys(chosen).length;
 
   if (request.isSuccess) {

@@ -67,7 +67,7 @@ export function formatDate(locale: Locale, iso: string, timeZone: string, option
 }
 
 /** Identifiers people copy, dictate and retype — Western in every locale, and isolated so RTL never reorders them. */
-export const formatSku = (sku: string) => sku;
+export const formatSku = (sku?: string) => sku ?? "";
 export const formatOrderNumber = (orderNumber: string) => orderNumber;
 export const formatPhone = (phone: string) => phone;
 export const formatTracking = (trackingNumber: string) => trackingNumber;

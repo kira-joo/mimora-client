@@ -478,6 +478,7 @@
     "invoiceQty": "Qty",
     "invoiceUnitPrice": "Unit price",
     "invoiceDiscount": "Discount",
+    "customItem": "Custom item",
     "invoiceAmount": "Amount",
     "invoiceTaxAdded": "Tax ({rate})",
     "invoiceTaxIncluded": "Includes tax ({rate}) of {amount}",

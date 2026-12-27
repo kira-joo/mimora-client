@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 import arMessages from "@/i18n/locales/ar/common.json";
@@ -466,6 +466,17 @@ describe("OrderView — custom lines", () => {
     expect(row.querySelector("a")).toBeNull();
     expect(within(row).getByTestId("order-line-thumb-placeholder")).toBeInTheDocument();
     expect(container.textContent).not.toContain("undefined");
+  });
+
+  it("shows the picture the store gave it, even a link on any host, and falls back to the placeholder when it fails", () => {
+    renderOrder(withCustom(custom({ imageUrl: "https://shop.example.org/gift-card.png" })), "ar");
+    const row = screen.getByText("بطاقة هدية").closest("li")!;
+    const img = row.querySelector("img")!;
+    expect(img).toHaveAttribute("src", "https://shop.example.org/gift-card.png");
+    expect(img).toHaveAttribute("referrerpolicy", "no-referrer");
+    fireEvent.error(img);
+    expect(row.querySelector("img")).toBeNull();
+    expect(within(row).getByTestId("order-line-thumb-placeholder")).toBeInTheDocument();
   });
 
   it("uses the Arabic name and badge in the Arabic page", () => {

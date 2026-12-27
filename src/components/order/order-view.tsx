@@ -178,7 +178,7 @@ export function OrderDetailView({ order, token, justPlaced, taxMode }: { order: 
           <ul className="flex flex-col gap-3">
             {order.lines.map((line) => (
               <li key={line.lineNumber} className="flex items-start gap-3 text-[0.9375rem]">
-                <OrderLineThumb imageUrl={isCustomLine(line) ? undefined : line.imageUrl} />
+                <OrderLineThumb imageUrl={line.imageUrl} />
                 <span className="min-w-0 flex-1">
                   <span dir="auto" className="block break-words font-medium">{lineDisplayName(line, locale)}</span>
                   {isCustomLine(line) ? <span className="mt-0.5 inline-block border border-line-strong px-1.5 text-[0.75rem] text-ink-secondary" data-testid="custom-line-badge">{td("customItem")}</span> : null}

@@ -216,7 +216,7 @@ export function InvoiceSheet({ invoice }: { invoice: Invoice }) {
               <tr key={line.lineNumber} className="border-b border-black/15 align-top">
                 <td className="py-2 pe-3">
                   <div className="flex items-start gap-3">
-                    <InvoiceLineThumb imageUrl={isCustomLine(line) ? undefined : line.imageUrl} />
+                    <InvoiceLineThumb imageUrl={line.imageUrl} />
                     <div className="min-w-0">
                       <span dir="auto" className="block break-words font-medium">{lineDisplayName(line, locale)}</span>
                       {isCustomLine(line) ? <span className="inline-block border border-black/30 px-1.5 text-[0.75rem] text-black/70" data-testid="custom-line-badge">{t("customItem")}</span> : null}

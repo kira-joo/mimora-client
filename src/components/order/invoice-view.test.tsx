@@ -274,6 +274,20 @@ describe("InvoiceSheet — custom lines", () => {
     expect(screen.getByText("SHIRT-OLV-M")).toBeInTheDocument();
   });
 
+  it.each(["https://shop.example.org/gift-card.png", "https://res.cloudinary.com/demo/image/upload/v1/mimora/store/order-items/a.jpg"])("shows the picture the store gave it, a link on any host or an upload, loaded in time to print (%s)", (imageUrl) => {
+    const invoice = withCustom();
+    invoice.lines[1]!.imageUrl = imageUrl;
+    renderInvoice(invoice, "ar");
+    const row = screen.getByText("بطاقة هدية").closest("tr")!;
+    const img = row.querySelector("img")!;
+    expect(img).toHaveAttribute("src", imageUrl);
+    expect(img).toHaveAttribute("loading", "eager");
+    expect(img).toHaveAttribute("referrerpolicy", "no-referrer");
+    fireEvent.error(img);
+    expect(row.querySelector("img")).toBeNull();
+    expect(row.querySelector("[data-testid=invoice-line-thumb-placeholder]")).not.toBeNull();
+  });
+
   it("renders the Arabic name and badge in the Arabic invoice", () => {
     renderInvoice(withCustom(), "ar");
     const row = screen.getByText("بطاقة هدية").closest("tr")!;

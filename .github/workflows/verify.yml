@@ -62,7 +62,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: kira-joo/mimora-staff
-          ref: feat/custom-item-images
+          ref: test/custom-item-images-proof
           token: ${{ secrets.STORE_REPOS_TOKEN }}
           path: mimora-staff
 
